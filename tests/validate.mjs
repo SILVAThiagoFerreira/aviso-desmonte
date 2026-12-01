@@ -10,7 +10,7 @@ import { clampZoom, validatePreviewZoomConfig, wheelZoomFactor } from '../src/pr
 import { layoutStringThumbnail, stringThumbnailSvg } from '../src/string-thumbnail.js';
 import { placePopover } from '../src/point-popover.js';
 import { convertHoleEntities, extractHoles, holeOutline, uniqueHoles, validateHoleStringConfig } from '../src/holes.js';
-import { defaultStringRadius, normalizeStringRadius, parseSpecificRadius, specificRadiusContours, specificRadiusKey, splitStringsByRadius } from '../src/specific-radius.js';
+import { assignSpecificRadiusColors, defaultStringRadius, normalizeStringRadius, parseSpecificRadius, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from '../src/specific-radius.js';
 
 const firingOptions = Array.from({ length: 20 }, () => ({}));
 assignFiringPointIdentity(firingOptions, () => 0);
@@ -740,8 +740,8 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const lineAt = (x0, y0) => [{ type: 'polyline', closed: false, points: [{ x: x0, y: y0 }, { x: x0 + 10, y: y0 }] }];
   const general = { id: 'g1', name: 'PP1', label: 'PP1', blastType: 'production', entities: lineAt(0, 0), radius: defaultStringRadius() };
   const specific = { id: 's1', name: 'PP2', label: 'PP2', blastType: 'production', entities: lineAt(1000, 0), radius: { specific: true, people: 100, machine: null } };
-  assert.deepEqual(defaultStringRadius(), { specific: false, people: null, machine: null });
-  assert.deepEqual(normalizeStringRadius(undefined), { specific: false, people: null, machine: null }, 'projeto anterior sem raio deve valer o raio geral');
+  assert.deepEqual(defaultStringRadius(), { specific: false, people: null, machine: null, colors: { people: null, machine: null } });
+  assert.deepEqual(normalizeStringRadius(undefined), defaultStringRadius(), 'projeto anterior sem raio deve valer o raio geral');
   assert.throws(() => normalizeStringRadius({ specific: true, people: -5, machine: null }), /inválido/, 'raio negativo precisa ser recusado, sem fallback silencioso');
   assert.throws(() => normalizeStringRadius({ specific: 'sim', people: null, machine: null }), /inválida/, 'a flag de raio específico precisa ser booleana');
   assert.equal(parseSpecificRadius('', 'people'), null, 'campo vazio não desenha raio');
@@ -753,6 +753,7 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.deepEqual(specificItems.map((item) => item.id), ['s1'], 'a string com raio específico precisa ser separada');
   const generalOnly = buildRadiusContours(flattenStringEntities(generalItems), [50, 300]);
   assert.ok(generalOnly.length && boundsOfContours(generalOnly).maxX < 500, 'o raio geral não pode alcançar a string com raio específico');
+  assignSpecificRadiusColors(specificItems, { palette: appConfig.report.specificRadiusColors.palette, reservedColors: [appConfig.report.colors.cyan, appConfig.report.colors.greenLight] });
   const ownContours = specificRadiusContours(specificItems);
   assert.deepEqual(ownContours.map((item) => [item.kind, item.radius, item.specific, item.stringLabel]), [['people', 100, true, 'PP2']], 'raio específico de pessoas precisa gerar um único círculo próprio; máquinas vazio não gera');
   const ownBounds = boundsOfContours(ownContours);
@@ -766,6 +767,42 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(stylesSource, /\.string-radius-fields\[hidden\] \{ display: none; \}/, 'os campos de raio específico precisam respeitar o atributo hidden');
   assert.match(renderSource, /RAIO DE SEGURANÇA ESPECÍFICO/, 'a legenda precisa identificar o raio específico');
   assert.match(renderSource, /reduced: false, label: `Cx\(r\)=/, 'raio específico não usa o rótulo de raio reduzido do geral');
+}
+
+// Cores dos raios específicos (v1.20.37): laranja primeiro, sem repetição, sem a cor do raio geral, estáveis entre renderizações.
+{
+  const report = appConfig.report;
+  const palette = report.specificRadiusColors.palette;
+  const reserved = [report.colors.cyan, report.colors.greenLight];
+  assert.equal(palette[0], '#ff7a18', 'o primeiro item da paleta de raios específicos precisa ser o laranja');
+  validateSpecificRadiusConfig(report.specificRadiusColors, reserved);
+  assert.throws(() => validateSpecificRadiusConfig({ palette: ['#ff7a18', '#ff7a18'], minimumDeltaE: 30 }, []), /parecidas/, 'cores iguais na paleta precisam ser recusadas');
+  assert.throws(() => validateSpecificRadiusConfig({ palette: ['#10e8ff', '#ff7a18'], minimumDeltaE: 30 }, reserved), /raio geral/, 'uma cor igual ao raio geral precisa ser recusada');
+  assert.throws(() => validateSpecificRadiusConfig({ palette: ['#ff7a18', 'azul'], minimumDeltaE: 30 }, []), /cor inválida/);
+  const line = [{ type: 'polyline', closed: false, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }];
+  const make = (id, people, machine) => ({ id, name: id, label: id, blastType: 'production', entities: line, radius: { specific: true, people, machine, colors: { people: null, machine: null } } });
+  const items = [make('a', 100, 200), make('b', 150, null), make('c', 80, 90)];
+  let seed = 0.5;
+  const random = () => { seed = ((seed * 9301) + 49297) % 233280 / 233280; return seed; };
+  const first = assignSpecificRadiusColors(items, { palette, reservedColors: reserved, random });
+  const assigned = items.flatMap((item) => [item.radius.colors.people, item.radius.colors.machine]).filter(Boolean);
+  assert.equal(first.reused, 0, 'com paleta suficiente nenhuma cor pode repetir');
+  assert.equal(items[0].radius.colors.people, palette[0], 'o primeiro raio específico recebe o laranja');
+  assert.equal(new Set(assigned).size, assigned.length, 'raios específicos não podem repetir a mesma cor');
+  assert.ok(assigned.every((color) => !reserved.includes(color)), 'raios específicos não podem usar a cor do raio geral');
+  assert.equal(items[1].radius.colors.machine, null, 'raio vazio não recebe cor');
+  const kept = items[2].radius.colors.machine;
+  assignSpecificRadiusColors(items, { palette, reservedColors: reserved, random });
+  assert.equal(items[2].radius.colors.machine, kept, 'a cor atribuída precisa ser mantida entre renderizações');
+  const contours = specificRadiusContours([items[0]]);
+  assert.deepEqual(contours.map((contour) => [contour.kind, contour.color]), [['people', items[0].radius.colors.people], ['machine', items[0].radius.colors.machine]], 'cada círculo específico precisa levar a sua cor');
+  const crowded = [make('x', 1, 2), make('y', 3, 4)];
+  assert.equal(assignSpecificRadiusColors(crowded, { palette: ['#ff7a18'], reservedColors: [], random }).reused, 3,'paleta esgotada precisa ser reportada, não escondida');
+  assert.throws(() => normalizeStringRadius({ specific: true, people: 1, machine: null, colors: { people: 'azul', machine: null } }), /inválida/, 'cor de raio inválida precisa falhar na importação');
+  assert.equal(normalizeStringRadius({ specific: true, people: 0, machine: null }).people, null, 'zero em projeto significa sem raio, como no campo');
+  assert.match(renderSource, /const color = contour\.specific \? contour\.color : \(isPeople \? colors\.cyan : colors\.greenLight\)/, 'o desenho precisa usar a cor atribuída ao raio específico');
+  assert.match(appSource, /if \(input\.validity\.badInput\) return;/, 'um campo numérico incompleto não pode apagar o raio em silêncio');
+  assert.match(appSource, /assignRadiusColors\(visible\);/, 'as cores precisam ser atribuídas antes de calcular os contornos');
 }
 
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);

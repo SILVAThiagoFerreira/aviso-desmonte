@@ -5,7 +5,7 @@ ReportModel {
   meta: { company, date: YYYY-MM-DD, time: HH:mm, location, observation },
   baseImage: { image, name, bounds: { minX, minY, maxX, maxY } | null } | null,
   logoImage: Image | null,
-  strings: [{ id, name, label, sourceType, entities[], unsupported[], holes?, radius: { specific: boolean, people: number | null, machine: number | null } }],
+  strings: [{ id, name, label, sourceType, entities[], unsupported[], holes?, radius: { specific: boolean, people: number | null, machine: number | null, colors: { people: string | null, machine: string | null } } }],
   areas: [{ id, name, label, status: "evacuar" | "liberado", entities[], sourceType }],
   structures: [{ id, name, pageX, pageY, statusFromPdf, status: "evacuar" | "liberado", point: { x, y } }],
   structurePageMap: { x, y, width, height, worldTransform },
@@ -20,7 +20,7 @@ Cada entidade geométrica usa `{ type, points: [{ x, y }], closed, layer }`. Cí
 
 As strings podem ser carregadas em quantidade ilimitada, cada uma com nome editável. O raio é calculado como buffer planar contínuo em toda a geometria linear; as geometrias resultantes são unidas por raio e somente seus contornos são renderizados. O status da área é calculado automaticamente: `evacuar` quando a área intercepta um contorno e `liberado` quando fica fora.
 
-O campo `radius` (v1.20.37) define o raio próprio da string. Com `specific: false` (padrão, também para projetos anteriores sem o campo) a string usa o raio geral e `people`/`machine` são ignorados. Com `specific: true` a string sai do cálculo geral e gera um círculo por tipo informado: `people` e `machine` são metros positivos ou `null` (sem raio daquele tipo). Valor inválido em projeto impede a importação. Os contornos específicos ficam em `radiusContours` com `kind` (`people` | `machine`), `specific: true`, `stringId` e `stringLabel`.
+O campo `radius` (v1.20.37) define o raio próprio da string. Com `specific: false` (padrão, também para projetos anteriores sem o campo) a string usa o raio geral e `people`/`machine` são ignorados. Com `specific: true` a string sai do cálculo geral e gera um círculo por tipo informado: `people` e `machine` são metros positivos ou `null` (sem raio daquele tipo). `colors.people` e `colors.machine` são `#rrggbb` atribuídos da paleta `specificRadiusColors` (ou `null` sem valor), salvos para manter a cor entre renderizações. Valor ou cor inválidos em projeto impedem a importação. Os contornos específicos ficam em `radiusContours` com `kind` (`people` | `machine`), `color`, `specific: true`, `stringId` e `stringLabel`.
 
 O campo `holes` é opcional: vale `null` quando a string não veio de furos do OPIT, ou um objeto `{ count, layers[], contours, contourVertices, attached, isolated, interior }`, com a quantidade de furos reconhecidos (`count`), as camadas de origem (`layers`), o número de contornos (`contours`) e de vértices (`contourVertices`) e as contagens de furos incorporados ao contorno (`attached`), isolados que ficaram de fora (`isolated`) e interiores (`interior`). O contorno gerado entra em `entities` como polilinha fechada `{ type: 'polyline', points[{ x, y }], closed: true, layer }`, com `layer` igual à camada dos furos. Os furos em si não ficam em `entities`.
 

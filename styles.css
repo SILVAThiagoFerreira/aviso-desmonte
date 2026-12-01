@@ -267,6 +267,9 @@ button { cursor: pointer; }
 .string-radius-fields input { width: 100%; min-width: 0; min-height: 30px; border: 1px solid var(--line); border-radius: 0; padding: 0 8px; outline: 0; color: var(--ink); background: #fbfdfc; font-size: 11px; }
 .string-radius-fields input:focus { border-color: var(--enaex-red); background: #fff; box-shadow: 0 0 0 3px rgba(238,27,47,.12); }
 .string-radius-fields input::placeholder { color: #a1adb0; }
+.radius-color-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1px solid var(--line); vertical-align: middle; }
+.string-radius-note { color: #b26a00; font: 600 9px 'IBM Plex Mono', monospace; }
+.string-radius-note[hidden] { display: none; }
 
 .preview-zoom-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 14px; width: min(100%, 1200px); margin: 0 auto 8px; border: 1px solid var(--line); border-left: 3px solid var(--ink); border-radius: 0; padding: 6px 8px; background: #fff; box-shadow: 0 4px 12px rgba(38,51,63,.04); }
 .preview-zoom-controls { display: inline-flex; align-items: center; gap: 6px; }
