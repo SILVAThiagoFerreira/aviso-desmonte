@@ -830,9 +830,13 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.ok(Math.abs(polygonsArea(generalPeople.polygons) - 2 * polygonsArea(general.find((contour) => contour.radius === 100).polygons)) < 1, 'o geral precisa englobar a string específica de mesmo raio');
   assert.equal(unionArea(equalDisplay.map((contour) => contour.polygons)), unionArea([...general, ...equalSpecific].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma');
 
+  // Geral de máquinas pequeno (20 m) para isolar os casos de pessoas; o geral de máquinas de 300 m é testado abaixo.
+  const narrowRadii = { people: 100, machine: 20 };
+  const narrow = buildRadiusContours(flattenStringEntities([generalString]), [narrowRadii.people, narrowRadii.machine]);
+
   // Maior que o geral e englobando-o: o específico aparece inteiro (contorno externo); o geral, coberto, fica oculto.
   const bigger = specificRadiusContours([specificAt(20, 150)]);
-  const biggerDisplay = resolveRadiusDisplay(general, bigger, generalRadii);
+  const biggerDisplay = resolveRadiusDisplay(narrow, bigger, narrowRadii);
   const biggerSpecific = biggerDisplay.find((contour) => contour.specific);
   assert.ok(biggerSpecific, 'raio maior que o geral precisa aparecer');
   assert.equal(biggerSpecific.color, '#00ffc3', 'o raio específico precisa manter a cor do tom');
@@ -840,11 +844,11 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const biggerGeneral = biggerDisplay.find((contour) => Number(contour.radius) === 100);
   assert.ok(biggerGeneral.mask?.length, 'o geral coberto pelo específico maior precisa ter o traço oculto');
   assert.ok(polygonsArea(clip.difference(biggerGeneral.polygons, biggerGeneral.mask)) < 1, 'o geral totalmente coberto não pode ter traço visível');
-  assert.equal(unionArea(biggerDisplay.map((contour) => contour.polygons)), unionArea([...general, ...bigger].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma no recorte');
+  assert.equal(unionArea(biggerDisplay.map((contour) => contour.polygons)), unionArea([...narrow, ...bigger].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma no recorte');
 
   // Parcialmente fora do geral: só a parte externa do específico tem traço visível; o trecho interno fica oculto.
   const partial = specificRadiusContours([specificAt(100, 50)]);
-  const partialDisplay = resolveRadiusDisplay(general, partial, generalRadii);
+  const partialDisplay = resolveRadiusDisplay(narrow, partial, narrowRadii);
   const partialSpecific = partialDisplay.find((contour) => contour.specific);
   assert.ok(partialSpecific?.mask?.length, 'o específico que cruza o geral precisa ocultar o trecho dentro dele');
   const visiblePartial = polygonsArea(clip.difference(partialSpecific.polygons, partialSpecific.mask));
@@ -858,6 +862,14 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.equal(Number(shown[0].radius), 600, 'o raio exibido precisa ser o maior');
   assert.equal(shown[0].mask, undefined, 'o maior não é coberto');
   assert.equal(unionArea(concentricDisplay.map((contour) => contour.polygons)), unionArea(concentric.map((contour) => contour.polygons)), 'a união dos concêntricos precisa ser a mesma');
+
+  // Tipos diferentes: máquinas (150) dentro de pessoas (300), mesmo centro. Contorno único: o traço de máquinas some.
+  const machineAt = { id: 'm', name: 'M', label: 'M', blastType: 'production', entities: line(1000, 0, 10), radius: { specific: true, people: null, machine: 150, colors: { people: null, machine: '#a2ff00' } } };
+  const crossKind = specificRadiusContours([specificAt(1000, 300), machineAt]);
+  const crossDisplay = resolveRadiusDisplay([], crossKind, generalRadii);
+  const crossShown = crossDisplay.filter((contour) => contour.specific);
+  assert.equal(crossShown.length, 1, 'máquinas dentro de pessoas não pode gerar um segundo contorno');
+  assert.equal(crossShown[0].kind, 'people', 'o contorno que sobra precisa ser o de pessoas');
 
   assert.match(appSource, /displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os contornos exibidos precisam passar pelo recorte com o geral');
   const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.url), 'utf8');
