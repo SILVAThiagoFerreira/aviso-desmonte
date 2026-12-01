@@ -822,13 +822,32 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const general = buildRadiusContours(flattenStringEntities([generalString]), [generalRadii.people, generalRadii.machine]);
   const specificAt = (x0, people) => ({ id: `s${x0}`, name: 'S', label: 'S', blastType: 'production', entities: line(x0, 0, 10), radius: { specific: true, people, machine: null, colors: { people: '#00ffc3', machine: null } } });
 
-  // Igual ao geral: a string específica fica longe, mas o raio é igual ao geral; ela é englobada no geral (área soma), sem contorno separado.
+  const insideAny = (point, polygons) => polygons.some((polygon) => { const ring = polygon[0]; let inside = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i]; const [xj, yj] = ring[j]; if ((yi > point[1]) !== (yj > point[1]) && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside; } return inside; });
+
+  // Idêntico ao geral (mesmo valor, mesma posição): conta uma vez, na cor e no traço do geral.
+  const sameSpot = specificRadiusContours([specificAt(0, 100)]);
+  const sameDisplay = resolveRadiusDisplay(general, sameSpot, generalRadii);
+  assert.equal(sameDisplay.filter((contour) => contour.specific).length, 0, 'específico idêntico ao geral não aparece como contorno separado');
+  const generalSame = sameDisplay.find((contour) => Number(contour.radius) === 100);
+  assert.ok(Math.abs(polygonsArea(generalSame.polygons) - polygonsArea(general.find((contour) => contour.radius === 100).polygons)) < 1, 'o geral não pode dobrar quando o específico é idêntico');
+
+  // Mesmo valor, mas a string fica longe: o círculo inteiro sai fora do geral, então aparece tracejado; o geral não muda.
   const equalSpecific = specificRadiusContours([specificAt(1000, 100)]);
   const equalDisplay = resolveRadiusDisplay(general, equalSpecific, generalRadii);
-  assert.equal(equalDisplay.filter((contour) => contour.specific).length, 0, 'raio igual ao geral não pode aparecer como contorno separado');
+  const equalShown = equalDisplay.filter((contour) => contour.specific);
+  assert.equal(equalShown.length, 1, 'específico de mesmo valor fora do geral precisa aparecer tracejado');
+  assert.equal(equalShown[0].kind, 'people', 'o específico precisa informar o tipo para receber a cor geral no desenho');
   const generalPeople = equalDisplay.find((contour) => Number(contour.radius) === 100);
-  assert.ok(Math.abs(polygonsArea(generalPeople.polygons) - 2 * polygonsArea(general.find((contour) => contour.radius === 100).polygons)) < 1, 'o geral precisa englobar a string específica de mesmo raio');
+  assert.ok(Math.abs(polygonsArea(generalPeople.polygons) - polygonsArea(general.find((contour) => contour.radius === 100).polygons)) < 1, 'o geral não muda ao lado de um específico separado');
   assert.equal(unionArea(equalDisplay.map((contour) => contour.polygons)), unionArea([...general, ...equalSpecific].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma');
+
+  // Mesmo valor com a string um pouco deslocada: cada círculo fica só com a extremidade que sai do outro.
+  const shifted = specificRadiusContours([specificAt(60, 100)]);
+  const shiftedDisplay = resolveRadiusDisplay(general, shifted, generalRadii);
+  const shiftedSpecific = shiftedDisplay.find((contour) => contour.specific);
+  const shiftedGeneral = shiftedDisplay.find((contour) => Number(contour.radius) === 100);
+  assert.ok(shiftedSpecific?.mask?.length && shiftedGeneral.mask?.length, 'os dois círculos de mesmo valor ocultam o trecho interno um do outro');
+  assert.ok(shiftedSpecific.polygons[0][0].some(([x, y]) => !insideAny([x, y], shiftedGeneral.polygons)), 'a extremidade do específico que sai do geral precisa ficar visível');
 
   // Geral de máquinas pequeno (20 m) para isolar os casos de pessoas; o geral de máquinas de 300 m é testado abaixo.
   const narrowRadii = { people: 100, machine: 20 };
@@ -840,7 +859,6 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const biggerSpecific = biggerDisplay.find((contour) => contour.specific);
   assert.ok(biggerSpecific, 'raio maior que o geral precisa aparecer');
   assert.equal(biggerSpecific.color, '#00ffc3', 'o raio específico precisa manter a cor do tom');
-  const insideAny = (point, polygons) => polygons.some((polygon) => { const ring = polygon[0]; let inside = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i]; const [xj, yj] = ring[j]; if ((yi > point[1]) !== (yj > point[1]) && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside; } return inside; });
   assert.ok(biggerSpecific.polygons[0][0].every(([x, y]) => !insideAny([x, y], biggerSpecific.mask)), 'a borda do maior raio aparece inteira: nenhum ponto dela cai dentro do geral que ele engloba');
   const biggerGeneral = biggerDisplay.find((contour) => Number(contour.radius) === 100);
   assert.ok(biggerGeneral.mask?.length, 'o geral coberto pelo específico maior precisa ter o traço oculto');

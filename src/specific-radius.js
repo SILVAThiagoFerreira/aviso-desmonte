@@ -154,12 +154,12 @@ export function specificRadiusContours(items = []) {
   });
 }
 
-// Como o raio aparece (v1.20.37). Há um único raio por tipo (pessoas e máquinas), a soma de todos:
-// o geral e os específicos do mesmo tipo formam uma envoltória, e só o contorno dessa envoltória aparece.
-// - raio específico igual ao geral do mesmo tipo: é englobado no geral, que mantém a própria cor;
-// - nos demais casos, cada círculo do tipo é desenhado com o traço que cai dentro de qualquer outro círculo
-//   do mesmo tipo oculto (`mask`, recortado no desenho). Assim sobra só a borda externa de cada tipo; o trecho
-//   de cada círculo mantém o seu traço (específico tracejado, geral sólido).
+// Como o raio aparece (v1.20.37). Há um único raio por tipo (pessoas e máquinas): o geral e os específicos do
+// mesmo tipo formam uma envoltória, e só o contorno dessa envoltória aparece.
+// - específico com o mesmo valor e a mesma posição do geral é o próprio geral: conta uma vez, na cor do geral;
+// - nos demais casos, cada círculo do tipo perde o traço que cai dentro de qualquer outro círculo do mesmo
+//   tipo (`mask`, recortado no desenho). Sobra só a extremidade de cada um: o trecho do geral segue sólido e o
+//   trecho do específico que avança para fora segue tracejado, na cor geral do tipo.
 // Um específico totalmente coberto por outros do tipo não aparece e sai da legenda.
 // Tipos diferentes não se ocultam entre si. Os polígonos (`polygons`) não mudam, então a união dos contornos e
 // a classificação de áreas e hachura continuam iguais.
@@ -168,23 +168,16 @@ export function resolveRadiusDisplay(generalContours = [], specificContours = []
   if (!clip?.union || !clip?.difference) throw new Error('Biblioteca de recorte de polígonos indisponível para o raio específico.');
   const general = generalContours.map((contour) => ({ ...contour }));
   const displayed = [];
+  // Dois contornos são o mesmo quando cada um cobre o outro por inteiro (mesma geometria, qualquer ordem dos vértices).
+  const sameShape = (first, second) => !clip.difference(first.polygons, second.polygons).length && !clip.difference(second.polygons, first.polygons).length;
   SPECIFIC_RADIUS_KINDS.forEach((kind) => {
     const match = general.find((contour) => contour.kind === kind)
       || general.find((contour) => !contour.kind && Number(contour.radius) === Number(generalRadii[kind]));
-    const entries = [];
-    specificContours.filter((contour) => contour.kind === kind).forEach((specific) => {
-      if (match && Number(match.radius) === Number(specific.radius)) { match.polygons = clip.union(match.polygons, specific.polygons); return; }
-      entries.push({ ...specific });
-    });
-    if (match) entries.push(match);
-    // Geometrias idênticas (mesma string duas vezes) contam uma vez, para que uma não oculte a outra.
-    const seen = new Set();
-    const unique = entries.filter((entry) => {
-      const key = JSON.stringify(entry.polygons);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    // O geral vem primeiro: se um específico for idêntico a ele, o geral é mantido e o específico não aparece.
+    const entries = match ? [match] : [];
+    specificContours.filter((contour) => contour.kind === kind).forEach((specific) => entries.push({ ...specific }));
+    const unique = [];
+    entries.forEach((entry) => { if (!unique.some((kept) => sameShape(kept, entry))) unique.push(entry); });
     unique.forEach((entry, index) => {
       const others = unique.filter((_, other) => other !== index).map((other) => other.polygons);
       if (others.length) entry.mask = clip.union(...others);
