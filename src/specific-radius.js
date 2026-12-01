@@ -154,6 +154,26 @@ export function specificRadiusContours(items = []) {
   });
 }
 
+// Como o raio específico aparece (v1.20.37). Ele conversa com o geral do mesmo tipo:
+// - igual ao geral: é englobado no geral, que mantém a própria cor;
+// - diferente: mostra só o trecho que sai do geral (a extremidade), na cor do tom.
+// A união dos contornos não muda, então classificação de áreas e hachura continuam iguais.
+export function resolveRadiusDisplay(generalContours = [], specificContours = [], generalRadii = {}) {
+  const clip = globalThis.polygonClipping;
+  if (!clip?.union || !clip?.difference) throw new Error('Biblioteca de recorte de polígonos indisponível para o raio específico.');
+  const general = generalContours.map((contour) => ({ ...contour }));
+  const exposed = [];
+  specificContours.forEach((specific) => {
+    const match = general.find((contour) => contour.kind === specific.kind)
+      || general.find((contour) => !contour.kind && Number(contour.radius) === Number(generalRadii[specific.kind]));
+    if (!match) { exposed.push(specific); return; }
+    if (Number(match.radius) === Number(specific.radius)) { match.polygons = clip.union(match.polygons, specific.polygons); return; }
+    const outside = clip.difference(specific.polygons, match.polygons);
+    if (outside.length) exposed.push({ ...specific, polygons: outside });
+  });
+  return [...general, ...exposed];
+}
+
 // Chave estável para detectar mudanças no raio ou na cor de uma string no cache de contornos.
 export function specificRadiusKey(item) {
   const radius = normalizeStringRadius(item.radius);

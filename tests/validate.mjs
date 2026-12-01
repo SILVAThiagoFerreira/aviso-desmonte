@@ -10,7 +10,7 @@ import { clampZoom, validatePreviewZoomConfig, wheelZoomFactor } from '../src/pr
 import { layoutStringThumbnail, stringThumbnailSvg } from '../src/string-thumbnail.js';
 import { placePopover } from '../src/point-popover.js';
 import { convertHoleEntities, extractHoles, holeOutline, uniqueHoles, validateHoleStringConfig } from '../src/holes.js';
-import { assignSpecificRadiusColors, defaultStringRadius, normalizeStringRadius, parseSpecificRadius, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from '../src/specific-radius.js';
+import { assignSpecificRadiusColors, defaultStringRadius, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from '../src/specific-radius.js';
 
 const firingOptions = Array.from({ length: 20 }, () => ({}));
 assignFiringPointIdentity(firingOptions, () => 0);
@@ -760,7 +760,7 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.ok(ownBounds.minX > 850 && ownBounds.maxX < 1150, 'o círculo específico (100 m) precisa ficar em torno da própria string, x≈1000');
   assert.notEqual(specificRadiusKey(general), specificRadiusKey(specific), 'a chave de cache precisa mudar quando o raio específico muda');
   assert.match(appSource, /splitStringsByRadius\(visible\)/, 'ensureContours precisa separar o raio geral do específico');
-  assert.match(appSource, /state\.radiusContours = \[\.\.\.generalContours, \.\.\.specificRadiusContours\(specific\)\]/, 'os círculos específicos precisam ser somados aos gerais, não recalculados junto com eles');
+  assert.match(appSource, /state\.radiusContours = displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os círculos específicos precisam passar pelo recorte com o geral');
   assert.match(appSource, /validateProjectFile\(project\)[\s\S]*?normalizeStringRadius\(item\?\.radius\)/, 'o arquivo de projeto precisa validar o raio de cada string antes de alterar a tela');
   assert.match(appSource, /copy\.append\(select, input, meta, stringRadiusControl\(item\)\)/, 'cada poligonal precisa mostrar o controle de raio específico');
   assert.match(appHtml, /Strings com raio específico/, 'a seção de raios precisa explicar que strings específicas saem do cálculo geral');
@@ -806,6 +806,38 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(renderSource, /const color = contour\.specific \? contour\.color : \(isPeople \? colors\.cyan : colors\.greenLight\)/, 'o desenho precisa usar o tom atribuído ao raio específico');
   assert.match(appSource, /if \(input\.validity\.badInput\) return;/, 'um campo numérico incompleto não pode apagar o raio em silêncio');
   assert.match(appSource, /assignRadiusColors\(visible\);/, 'os tons precisam ser atribuídos antes de calcular os contornos');
+}
+
+// Raio específico conversa com o geral (v1.20.37): igual ao geral é englobado e mantém a cor do geral; diferente mostra só o trecho exposto. A união não muda.
+{
+  vm.runInThisContext(await fs.readFile(new URL('../vendor/polygon-clipping.min.js', import.meta.url), 'utf8'));
+  const clip = globalThis.polygonClipping;
+  const ringArea = (ring) => Math.abs(ring.reduce((sum, [x, y], index) => { const [x2, y2] = ring[(index + 1) % ring.length]; return sum + x * y2 - x2 * y; }, 0)) / 2;
+  const polygonsArea = (polygons) => polygons.reduce((sum, polygon) => sum + ringArea(polygon[0]) - polygon.slice(1).reduce((holes, ring) => holes + ringArea(ring), 0), 0);
+  const unionArea = (groups) => polygonsArea(clip.union(...groups));
+  const line = (x0, y0, length) => [{ type: 'polyline', closed: false, points: [{ x: x0, y: y0 }, { x: x0 + length, y: y0 }] }];
+  const generalString = { id: 'g', name: 'G', label: 'G', blastType: 'production', entities: line(0, 0, 10), radius: defaultStringRadius() };
+  const generalRadii = { people: 100, machine: 300 };
+  const general = buildRadiusContours(flattenStringEntities([generalString]), [generalRadii.people, generalRadii.machine]);
+  const specificAt = (x0, people) => ({ id: `s${x0}`, name: 'S', label: 'S', blastType: 'production', entities: line(x0, 0, 10), radius: { specific: true, people, machine: null, colors: { people: '#00ffc3', machine: null } } });
+
+  // Igual ao geral: a string específica fica longe, mas o raio é igual ao geral; ela é englobada no geral (área soma), sem contorno separado.
+  const equalSpecific = specificRadiusContours([specificAt(1000, 100)]);
+  const equalDisplay = resolveRadiusDisplay(general, equalSpecific, generalRadii);
+  assert.equal(equalDisplay.filter((contour) => contour.specific).length, 0, 'raio igual ao geral não pode aparecer como contorno separado');
+  const generalPeople = equalDisplay.find((contour) => Number(contour.radius) === 100);
+  assert.ok(Math.abs(polygonsArea(generalPeople.polygons) - 2 * polygonsArea(general.find((contour) => contour.radius === 100).polygons)) < 1, 'o geral precisa englobar a string específica de mesmo raio');
+  assert.equal(unionArea(equalDisplay.map((contour) => contour.polygons)), unionArea([...general, ...equalSpecific].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma');
+
+  // Maior que o geral: a string fica sobre o geral; só o trecho que sai do geral aparece, na cor do tom.
+  const bigger = specificRadiusContours([specificAt(20, 150)]);
+  const biggerDisplay = resolveRadiusDisplay(general, bigger, generalRadii);
+  const exposed = biggerDisplay.find((contour) => contour.specific);
+  assert.ok(exposed, 'raio maior que o geral precisa mostrar o trecho exposto');
+  assert.equal(exposed.color, '#00ffc3', 'o trecho exposto precisa manter a cor do tom');
+  assert.ok(polygonsArea(exposed.polygons) > 0 && polygonsArea(exposed.polygons) < polygonsArea(bigger[0].polygons), 'o trecho exposto precisa ser menor que o círculo inteiro');
+  assert.equal(unionArea(biggerDisplay.map((contour) => contour.polygons)), unionArea([...general, ...bigger].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma no recorte');
+  assert.match(appSource, /displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os contornos exibidos precisam passar pelo recorte com o geral');
 }
 
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);
