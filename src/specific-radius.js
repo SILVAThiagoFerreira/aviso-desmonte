@@ -1,8 +1,9 @@
 // Raio específico por string de desmonte (v1.20.37). Módulo puro, sem DOM.
 // Cada string pode ter raio próprio para pessoas e máquinas. Uma string com raio
 // específico sai do cálculo do raio geral e recebe apenas os seus círculos, para
-// que nenhuma geometria gere dois raios. Cada raio específico tem uma cor própria,
-// começando pelo primeiro item da paleta (laranja) e depois sorteada entre as livres.
+// que nenhuma geometria gere dois raios. Cada raio específico usa um tom da cor do
+// seu tipo geral (ciano para pessoas, verde para máquinas e equipamentos), sorteado
+// entre os tons livres do config.json.
 import { buildRadiusContours, flattenStringEntities } from './geometry.js';
 import { hexToRgb, isHexColor, rgbToLab } from './points.js';
 
@@ -65,29 +66,34 @@ function colorDistance(first, second) {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
-// Valida a paleta de raios específicos do config.json: cores hexadecimais distintas entre si e
-// da cor do raio geral, com ΔE CIE76 mínimo, para que cada círculo se distinga dos demais.
-export function validateSpecificRadiusConfig(config, reservedColors = []) {
+// Valida os tons dos raios específicos do config.json. Cada tipo tem sua lista de tons; todos
+// precisam ser hexadecimais, distintos entre si (ΔE CIE76 mínimo) e distintos das cores dos raios gerais,
+// para que cada círculo se distinga dos demais e do raio geral.
+export function validateSpecificRadiusConfig(config, general = {}) {
   if (!config || typeof config !== 'object') throw new Error('report.specificRadiusColors ausente no config.json.');
-  const { palette, minimumDeltaE } = config;
-  if (!Array.isArray(palette) || palette.length < 2) throw new Error('specificRadiusColors.palette precisa ter ao menos duas cores.');
+  const { minimumDeltaE } = config;
   if (!Number.isFinite(minimumDeltaE) || minimumDeltaE <= 0) throw new Error('specificRadiusColors.minimumDeltaE precisa ser um número positivo.');
-  palette.forEach((color) => { if (!isHexColor(color)) throw new Error(`specificRadiusColors.palette contém cor inválida: ${color}`); });
-  palette.forEach((color, index) => {
-    palette.slice(index + 1).forEach((other) => {
-      if (colorDistance(color, other) < minimumDeltaE) throw new Error(`Cores da paleta de raios específicos parecidas demais: ${color} e ${other}.`);
+  SPECIFIC_RADIUS_KINDS.forEach((kind) => {
+    if (!Array.isArray(config[kind]) || !config[kind].length) throw new Error(`specificRadiusColors.${kind} precisa ter ao menos um tom.`);
+    if (!isHexColor(general[kind])) throw new Error(`Cor do raio geral de ${kindLabel(kind)} ausente para validar os tons.`);
+  });
+  const tones = SPECIFIC_RADIUS_KINDS.flatMap((kind) => config[kind].map((color) => ({ color, kind })));
+  tones.forEach(({ color }) => { if (!isHexColor(color)) throw new Error(`specificRadiusColors contém cor inválida: ${color}`); });
+  tones.forEach((tone, index) => {
+    tones.slice(index + 1).forEach((other) => {
+      if (colorDistance(tone.color, other.color) < minimumDeltaE) throw new Error(`Tons de raios específicos parecidos demais: ${tone.color} e ${other.color}.`);
     });
-    reservedColors.forEach((reserved) => {
-      if (colorDistance(color, reserved) < minimumDeltaE) throw new Error(`A cor ${color} da paleta de raios específicos se confunde com o raio geral ${reserved}.`);
+    SPECIFIC_RADIUS_KINDS.forEach((kind) => {
+      if (colorDistance(tone.color, general[kind]) < minimumDeltaE) throw new Error(`O tom ${tone.color} se confunde com o raio geral de ${kindLabel(kind)} (${general[kind]}).`);
     });
   });
 }
 
-// Sorteia cores para os raios específicos com valor informado. Mantém a cor já atribuída quando ela
-// ainda está livre, dá o laranja (primeiro item da paleta) ao primeiro raio específico e sorteia o restante
-// entre as cores livres. Retorna quantos raios receberam cor repetida por falta de cores livres.
-export function assignSpecificRadiusColors(items, { palette, reservedColors = [], random = Math.random } = {}) {
-  if (!Array.isArray(palette) || !palette.length) throw new Error('A paleta de raios específicos está vazia.');
+// Sorteia um tom para cada raio específico com valor informado, dentro da lista do seu tipo.
+// Mantém o tom já atribuído quando ele ainda pertence à lista e não está em uso por outro raio.
+// Sem tom livre, repete um e o conta em `reused`, para que a interface avise o usuário.
+export function assignSpecificRadiusColors(items, { tones, random = Math.random } = {}) {
+  SPECIFIC_RADIUS_KINDS.forEach((kind) => { if (!Array.isArray(tones?.[kind]) || !tones[kind].length) throw new Error(`Lista de tons de ${kindLabel(kind)} vazia.`); });
   const entries = [];
   items.forEach((item) => {
     const radius = normalizeStringRadius(item.radius);
@@ -95,25 +101,24 @@ export function assignSpecificRadiusColors(items, { palette, reservedColors = []
     if (!radius.specific) return;
     SPECIFIC_RADIUS_KINDS.forEach((kind) => { if (radius[kind]) entries.push({ colors: item.radius.colors, kind }); });
   });
-  const claimed = new Set(reservedColors.map((color) => color.toLowerCase()));
+  const claimed = new Set();
   const pending = [];
   entries.forEach((entry) => {
     const current = entry.colors[entry.kind];
-    if (current && !claimed.has(current.toLowerCase())) claimed.add(current.toLowerCase());
+    const valid = current && tones[entry.kind].some((tone) => tone.toLowerCase() === current.toLowerCase());
+    if (valid && !claimed.has(current.toLowerCase())) claimed.add(current.toLowerCase());
     else pending.push(entry);
   });
   let reused = 0;
   pending.forEach((entry) => {
-    const free = palette.filter((color) => !claimed.has(color.toLowerCase()));
-    const reservedCount = reservedColors.length;
-    const specificClaimed = claimed.size - reservedCount;
+    const list = tones[entry.kind];
+    const free = list.filter((tone) => !claimed.has(tone.toLowerCase()));
     let color;
     if (free.length) {
-      const orange = palette[0];
-      color = specificClaimed === 0 && free.includes(orange) ? orange : free[Math.min(free.length - 1, Math.floor(random() * free.length))];
+      color = free[Math.min(free.length - 1, Math.floor(random() * free.length))];
     } else {
       reused += 1;
-      color = palette[Math.min(palette.length - 1, Math.floor(random() * palette.length))];
+      color = list[Math.min(list.length - 1, Math.floor(random() * list.length))];
     }
     entry.colors[entry.kind] = color;
     claimed.add(color.toLowerCase());
