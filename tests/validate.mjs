@@ -803,7 +803,7 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.equal(assignSpecificRadiusColors(crowded, { tones: { people: ['#005c66'], machine: ['#155c00'] }, random }).reused, 1, 'lista de tons esgotada precisa ser reportada, não escondida');
   assert.throws(() => normalizeStringRadius({ specific: true, people: 1, machine: null, colors: { people: 'azul', machine: null } }), /inválida/, 'cor de raio inválida precisa falhar na importação');
   assert.equal(normalizeStringRadius({ specific: true, people: 0, machine: null }).people, null, 'zero em projeto significa sem raio, como no campo');
-  assert.match(renderSource, /const color = contour\.specific \? contour\.color : \(isPeople \? colors\.cyan : colors\.greenLight\)/, 'o desenho precisa usar o tom atribuído ao raio específico');
+  assert.match(renderSource, /const color = isPeople \? colors\.cyan : colors\.greenLight;/, 'o desenho precisa usar a cor geral do tipo também no raio específico');
   assert.match(appSource, /if \(input\.validity\.badInput\) return;/, 'um campo numérico incompleto não pode apagar o raio em silêncio');
   assert.match(appSource, /assignRadiusColors\(visible\);/, 'os tons precisam ser atribuídos antes de calcular os contornos');
 }
@@ -863,17 +863,21 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.equal(shown[0].mask, undefined, 'o maior não é coberto');
   assert.equal(unionArea(concentricDisplay.map((contour) => contour.polygons)), unionArea(concentric.map((contour) => contour.polygons)), 'a união dos concêntricos precisa ser a mesma');
 
-  // Tipos diferentes: máquinas (150) dentro de pessoas (300), mesmo centro. Contorno único: o traço de máquinas some.
+  // Tipos diferentes: máquinas (150) dentro de pessoas (300), mesmo centro. Cada tipo mantém o seu raio: o de máquinas não some.
   const machineAt = { id: 'm', name: 'M', label: 'M', blastType: 'production', entities: line(1000, 0, 10), radius: { specific: true, people: null, machine: 150, colors: { people: null, machine: '#a2ff00' } } };
   const crossKind = specificRadiusContours([specificAt(1000, 300), machineAt]);
   const crossDisplay = resolveRadiusDisplay([], crossKind, generalRadii);
   const crossShown = crossDisplay.filter((contour) => contour.specific);
-  assert.equal(crossShown.length, 1, 'máquinas dentro de pessoas não pode gerar um segundo contorno');
-  assert.equal(crossShown[0].kind, 'people', 'o contorno que sobra precisa ser o de pessoas');
+  assert.equal(crossShown.length, 2, 'o raio de máquinas não pode sumir por causa do raio de pessoas');
+  assert.ok(crossShown.some((contour) => contour.kind === 'machine' && !contour.mask), 'o raio de máquinas precisa aparecer inteiro');
+  assert.ok(crossShown.find((contour) => contour.kind === 'people').mask === undefined, 'o raio de pessoas, maior, não é coberto');
 
   assert.match(appSource, /displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os contornos exibidos precisam passar pelo recorte com o geral');
   const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.url), 'utf8');
   assert.match(renderSource, /contour\.mask\?\.length[\s\S]*ctx\.clip\('evenodd'\)/, 'o desenho precisa ocultar o traço coberto por raio maior, sem anéis internos');
+  assert.match(renderSource, /const color = isPeople \? colors\.cyan : colors\.greenLight;/, 'raio específico usa a cor geral do seu tipo');
+  assert.match(renderSource, /const dash = contour\.specific \? \(stroke\.specificDash \|\| \[\]\) : \[\];/, 'raio específico é tracejado');
+  assert.match(renderSource, /color: isPeople \? colors\.cyan : colors\.greenLight, dashed: true/, 'a legenda do específico é tracejada na cor geral');
 }
 
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);

@@ -107,11 +107,13 @@ export function drawEntity(ctx, entity, transform, color, fillOpacity = 0) {
 function drawContours(ctx, contours, transform, colors, radii, stroke) {
   contours.forEach((contour) => {
     const isPeople = contour.kind ? contour.kind === 'people' : Number(contour.radius) === Number(radii.people);
-    const color = contour.specific ? contour.color : (isPeople ? colors.cyan : colors.greenLight);
+    // Raio específico usa a cor geral do seu tipo e traço tracejado; o geral segue sólido.
+    const color = isPeople ? colors.cyan : colors.greenLight;
+    const dash = contour.specific ? (stroke.specificDash || []) : [];
     const rings = (contour.outline || contour.polygons).map((polygon) => polygon[0]).filter((ring) => ring?.length);
     const addRing = (ring) => ring.forEach(([x, y], index) => { const point = transform.x({ x, y }); const screenY = transform.y({ x, y }); if (index) ctx.lineTo(point, screenY); else ctx.moveTo(point, screenY); });
     const tracePath = (ring) => { ctx.beginPath(); addRing(ring); ctx.closePath(); };
-    ctx.save(); ctx.setLineDash([]); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.save(); ctx.setLineDash(dash); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     // Raio específico: o traço que cai dentro de um raio maior do mesmo tipo fica oculto (sem anéis internos).
     if (contour.mask?.length) {
       ctx.beginPath(); ctx.rect(-1e7, -1e7, 2e7, 2e7);
@@ -498,7 +500,7 @@ function chooseLegendPlacement(ctx, model, box, width, height, transform, settin
 function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFAULT_STRING_FILL_OPACITY) {
   const strings = sortedStrings(model.strings || []);
   const statusAreas = model.statusAreas || model.areas || [];
-  const radiusRows = (model.radiusContours || []).flatMap((contour) => { if (contour.specific) { const isPeople = contour.kind === 'people'; return [{ color: contour.color, dashed: false, reduced: false, label: `Cx(r)=${formatNumber(contour.radius, 0)} m · RAIO DE SEGURANÇA ESPECÍFICO · ${isPeople ? 'PESSOAS' : 'MÁQUINAS E EQUIPAMENTOS'} · ${contour.stringLabel}` }]; } const sameGeneratedRadius = !contour.kind && Number(model.radii?.people) === Number(model.radii?.machine) && Number(contour.radius) === Number(model.radii?.people); const kinds = sameGeneratedRadius ? ['people', 'machine'] : [contour.kind || (Number(contour.radius) === Number(model.radii?.people) ? 'people' : 'machine')]; return kinds.map((kind) => { const isPeople = kind === 'people'; const reduced = Boolean(model.reducedRadii?.[kind]); return { color: isPeople ? colors.cyan : colors.greenLight, dashed: false, reduced, label: `Cx(r)=${formatNumber(contour.radius, 0)} m · ${reduced ? 'RAIO DE SEGURANÇA REDUZIDO' : 'RAIO DE SEGURANÇA'} · ${isPeople ? 'PESSOAS' : 'MÁQUINAS E EQUIPAMENTOS'}` }; }); });
+  const radiusRows = (model.radiusContours || []).flatMap((contour) => { if (contour.specific) { const isPeople = contour.kind === 'people'; return [{ color: isPeople ? colors.cyan : colors.greenLight, dashed: true, reduced: false, label: `Cx(r)=${formatNumber(contour.radius, 0)} m · RAIO DE SEGURANÇA ESPECÍFICO · ${isPeople ? 'PESSOAS' : 'MÁQUINAS E EQUIPAMENTOS'} · ${contour.stringLabel}` }]; } const sameGeneratedRadius = !contour.kind && Number(model.radii?.people) === Number(model.radii?.machine) && Number(contour.radius) === Number(model.radii?.people); const kinds = sameGeneratedRadius ? ['people', 'machine'] : [contour.kind || (Number(contour.radius) === Number(model.radii?.people) ? 'people' : 'machine')]; return kinds.map((kind) => { const isPeople = kind === 'people'; const reduced = Boolean(model.reducedRadii?.[kind]); return { color: isPeople ? colors.cyan : colors.greenLight, dashed: false, reduced, label: `Cx(r)=${formatNumber(contour.radius, 0)} m · ${reduced ? 'RAIO DE SEGURANÇA REDUZIDO' : 'RAIO DE SEGURANÇA'} · ${isPeople ? 'PESSOAS' : 'MÁQUINAS E EQUIPAMENTOS'}` }; }); });
   const rows = [...radiusRows];
   if (strings.length) rows.push({ color: colors.ink, label: 'POLIGONAIS / STRINGS DE DESMONTE' });
   if (statusAreas.some((area) => area.status === 'evacuar')) rows.push({ swatch: 'evacuar', label: 'EVACUAR' });

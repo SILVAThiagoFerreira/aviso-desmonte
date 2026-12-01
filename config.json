@@ -53,7 +53,7 @@
     "panel": { "x": 1330, "y": 35, "width": 240, "height": 1422 },
     "noticeTable": { "width": 1542, "height": 250 },
     "stringFillOpacity": 0.6,
-    "radiusStroke": { "width": 4, "haloWidth": 7, "haloColor": "rgba(10,20,25,0.35)" },
+    "radiusStroke": { "width": 4, "haloWidth": 7, "haloColor": "rgba(10,20,25,0.35)", "specificDash": [22, 14] },
     "northArrow": { "offsetX": 78, "offsetY": 100 },
     "cardArrow": { "lengthFactor": 0.9, "gapFactor": 0.12, "headLengthFactor": 0.36, "headWidthFactor": 0.34, "shaftWidthFactor": 0.12, "haloWidth": 2.5, "haloColor": "#ffffff" },
     "blockingPointColors": ["#e4007c", "#3ddc84", "#00b0ff", "#8d5a2b", "#9c27b0", "#8bc200"],
