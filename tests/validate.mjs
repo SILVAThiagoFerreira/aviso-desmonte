@@ -808,7 +808,8 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(appSource, /assignRadiusColors\(visible\);/, 'os tons precisam ser atribuídos antes de calcular os contornos');
 }
 
-// Raio específico conversa com o geral (v1.20.37): igual ao geral é englobado e mantém a cor do geral; diferente mostra só o trecho exposto. A união não muda.
+// Raio específico conversa com o geral (v1.20.37, envoltória): igual ao geral é englobado e mantém a cor do geral;
+// dentro do mesmo tipo só o contorno externo aparece (traço coberto por raio maior fica oculto); a união não muda.
 {
   vm.runInThisContext(await fs.readFile(new URL('../vendor/polygon-clipping.min.js', import.meta.url), 'utf8'));
   const clip = globalThis.polygonClipping;
@@ -829,15 +830,38 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.ok(Math.abs(polygonsArea(generalPeople.polygons) - 2 * polygonsArea(general.find((contour) => contour.radius === 100).polygons)) < 1, 'o geral precisa englobar a string específica de mesmo raio');
   assert.equal(unionArea(equalDisplay.map((contour) => contour.polygons)), unionArea([...general, ...equalSpecific].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma');
 
-  // Maior que o geral: a string fica sobre o geral; só o trecho que sai do geral aparece, na cor do tom.
+  // Maior que o geral e englobando-o: o específico aparece inteiro (contorno externo); o geral, coberto, fica oculto.
   const bigger = specificRadiusContours([specificAt(20, 150)]);
   const biggerDisplay = resolveRadiusDisplay(general, bigger, generalRadii);
-  const exposed = biggerDisplay.find((contour) => contour.specific);
-  assert.ok(exposed, 'raio maior que o geral precisa mostrar o trecho exposto');
-  assert.equal(exposed.color, '#00ffc3', 'o trecho exposto precisa manter a cor do tom');
-  assert.ok(polygonsArea(exposed.polygons) > 0 && polygonsArea(exposed.polygons) < polygonsArea(bigger[0].polygons), 'o trecho exposto precisa ser menor que o círculo inteiro');
+  const biggerSpecific = biggerDisplay.find((contour) => contour.specific);
+  assert.ok(biggerSpecific, 'raio maior que o geral precisa aparecer');
+  assert.equal(biggerSpecific.color, '#00ffc3', 'o raio específico precisa manter a cor do tom');
+  assert.equal(biggerSpecific.mask, undefined, 'o maior raio não é coberto por nenhum outro do mesmo tipo');
+  const biggerGeneral = biggerDisplay.find((contour) => Number(contour.radius) === 100);
+  assert.ok(biggerGeneral.mask?.length, 'o geral coberto pelo específico maior precisa ter o traço oculto');
+  assert.ok(polygonsArea(clip.difference(biggerGeneral.polygons, biggerGeneral.mask)) < 1, 'o geral totalmente coberto não pode ter traço visível');
   assert.equal(unionArea(biggerDisplay.map((contour) => contour.polygons)), unionArea([...general, ...bigger].map((contour) => contour.polygons)), 'a união dos contornos precisa ser a mesma no recorte');
+
+  // Parcialmente fora do geral: só a parte externa do específico tem traço visível; o trecho interno fica oculto.
+  const partial = specificRadiusContours([specificAt(100, 50)]);
+  const partialDisplay = resolveRadiusDisplay(general, partial, generalRadii);
+  const partialSpecific = partialDisplay.find((contour) => contour.specific);
+  assert.ok(partialSpecific?.mask?.length, 'o específico que cruza o geral precisa ocultar o trecho dentro dele');
+  const visiblePartial = polygonsArea(clip.difference(partialSpecific.polygons, partialSpecific.mask));
+  assert.ok(visiblePartial > 0 && visiblePartial < polygonsArea(partial[0].polygons), 'o traço visível precisa ser só a extremidade do específico');
+
+  // Concêntricos do mesmo tipo: só o maior aparece; o menor cabe dentro dele e sai da exibição.
+  const concentric = specificRadiusContours([specificAt(1000, 300), specificAt(1000, 600)]);
+  const concentricDisplay = resolveRadiusDisplay([], concentric, generalRadii);
+  const shown = concentricDisplay.filter((contour) => contour.specific);
+  assert.equal(shown.length, 1, 'raios concêntricos do mesmo tipo: só o maior pode aparecer');
+  assert.equal(Number(shown[0].radius), 600, 'o raio exibido precisa ser o maior');
+  assert.equal(shown[0].mask, undefined, 'o maior não é coberto');
+  assert.equal(unionArea(concentricDisplay.map((contour) => contour.polygons)), unionArea(concentric.map((contour) => contour.polygons)), 'a união dos concêntricos precisa ser a mesma');
+
   assert.match(appSource, /displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os contornos exibidos precisam passar pelo recorte com o geral');
+  const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.url), 'utf8');
+  assert.match(renderSource, /contour\.mask\?\.length[\s\S]*ctx\.clip\('evenodd'\)/, 'o desenho precisa ocultar o traço coberto por raio maior, sem anéis internos');
 }
 
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);

@@ -154,24 +154,36 @@ export function specificRadiusContours(items = []) {
   });
 }
 
-// Como o raio específico aparece (v1.20.37). Ele conversa com o geral do mesmo tipo:
-// - igual ao geral: é englobado no geral, que mantém a própria cor;
-// - diferente: mostra só o trecho que sai do geral (a extremidade), na cor do tom.
-// A união dos contornos não muda, então classificação de áreas e hachura continuam iguais.
+// Como o raio aparece (v1.20.37). Em cada tipo (pessoas, máquinas) vale o contorno externo da envoltória:
+// - raio específico igual ao geral do mesmo tipo: é englobado no geral, que mantém a própria cor;
+// - demais raios do tipo, do maior para o menor: cada um é desenhado inteiro, mas o traço que cai dentro
+//   de um raio maior ou igual já exibido fica oculto (`mask`). Assim não aparecem anéis internos, só o
+//   contorno externo; um raio que cabe inteiro dentro de outro não aparece e sai da legenda.
+// Os polígonos (`polygons`) não mudam, então a união dos contornos e a classificação de áreas e hachura continuam iguais.
 export function resolveRadiusDisplay(generalContours = [], specificContours = [], generalRadii = {}) {
   const clip = globalThis.polygonClipping;
   if (!clip?.union || !clip?.difference) throw new Error('Biblioteca de recorte de polígonos indisponível para o raio específico.');
   const general = generalContours.map((contour) => ({ ...contour }));
-  const exposed = [];
-  specificContours.forEach((specific) => {
-    const match = general.find((contour) => contour.kind === specific.kind)
-      || general.find((contour) => !contour.kind && Number(contour.radius) === Number(generalRadii[specific.kind]));
-    if (!match) { exposed.push(specific); return; }
-    if (Number(match.radius) === Number(specific.radius)) { match.polygons = clip.union(match.polygons, specific.polygons); return; }
-    const outside = clip.difference(specific.polygons, match.polygons);
-    if (outside.length) exposed.push({ ...specific, polygons: outside });
+  const displayed = [];
+  SPECIFIC_RADIUS_KINDS.forEach((kind) => {
+    const match = general.find((contour) => contour.kind === kind)
+      || general.find((contour) => !contour.kind && Number(contour.radius) === Number(generalRadii[kind]));
+    const entries = [];
+    specificContours.filter((contour) => contour.kind === kind).forEach((specific) => {
+      if (match && Number(match.radius) === Number(specific.radius)) { match.polygons = clip.union(match.polygons, specific.polygons); return; }
+      entries.push({ ...specific });
+    });
+    if (match) entries.push(match);
+    entries.sort((a, b) => Number(b.radius) - Number(a.radius) || Number(Boolean(a.specific)) - Number(Boolean(b.specific)));
+    let covered = [];
+    entries.forEach((entry) => {
+      if (covered.length) entry.mask = covered;
+      const visible = covered.length ? clip.difference(entry.polygons, covered) : entry.polygons;
+      covered = covered.length ? clip.union(covered, entry.polygons) : entry.polygons;
+      if (entry.specific && visible.length) displayed.push(entry);
+    });
   });
-  return [...general, ...exposed];
+  return [...general, ...displayed];
 }
 
 // Chave estável para detectar mudanças no raio ou na cor de uma string no cache de contornos.

@@ -109,8 +109,15 @@ function drawContours(ctx, contours, transform, colors, radii, stroke) {
     const isPeople = contour.kind ? contour.kind === 'people' : Number(contour.radius) === Number(radii.people);
     const color = contour.specific ? contour.color : (isPeople ? colors.cyan : colors.greenLight);
     const rings = (contour.outline || contour.polygons).map((polygon) => polygon[0]).filter((ring) => ring?.length);
-    const tracePath = (ring) => { ctx.beginPath(); ring.forEach(([x, y], index) => { const point = transform.x({ x, y }); const screenY = transform.y({ x, y }); if (index) ctx.lineTo(point, screenY); else ctx.moveTo(point, screenY); }); ctx.closePath(); };
+    const addRing = (ring) => ring.forEach(([x, y], index) => { const point = transform.x({ x, y }); const screenY = transform.y({ x, y }); if (index) ctx.lineTo(point, screenY); else ctx.moveTo(point, screenY); });
+    const tracePath = (ring) => { ctx.beginPath(); addRing(ring); ctx.closePath(); };
     ctx.save(); ctx.setLineDash([]); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // Raio específico: o traço que cai dentro de um raio maior do mesmo tipo fica oculto (sem anéis internos).
+    if (contour.mask?.length) {
+      ctx.beginPath(); ctx.rect(-1e7, -1e7, 2e7, 2e7);
+      contour.mask.forEach((polygon) => polygon.forEach((ring) => { if (ring?.length) { addRing(ring); ctx.closePath(); } }));
+      ctx.clip('evenodd');
+    }
     ctx.strokeStyle = stroke.haloColor; ctx.lineWidth = stroke.haloWidth;
     rings.forEach((ring) => { tracePath(ring); ctx.stroke(); });
     ctx.strokeStyle = color; ctx.lineWidth = stroke.width;
