@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.33"
+    "version": "1.20.37"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,

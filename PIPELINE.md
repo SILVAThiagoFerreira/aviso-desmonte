@@ -4,7 +4,7 @@
 2. `src/dxf.js` lê os pares de códigos DXF ou GeoJSON e valida entidades suportadas.
 3. `src/holes.js` (puro, sem DOM) recebe as entidades do DXF de strings, valida `holeStrings` (`validateHoleStringConfig`), reconhece os furos (`extractHoles`, `uniqueHoles`), gera o contorno fechado pelo centro dos furos da extremidade (`holeOutline`) e converte o resultado em polilinhas fechadas (`convertHoleEntities`). Furos isolados e interiores são resolvidos nesta etapa; as demais entidades seguem sem alteração.
 3. `src/geotiff.js` decodifica GeoTIFF RGBA e extrai o bounding box geográfico para posicionamento espacial.
-4. `src/geometry.js` identifica extensão, coleta todas as strings, cria buffers planares contínuos, une as sobreposições e testa a interseção das áreas.
+4. `src/geometry.js` identifica extensão, coleta todas as strings, cria buffers planares contínuos, une as sobreposições e testa a interseção das áreas. `src/specific-radius.js` (v1.20.37) separa as strings com raio específico do cálculo geral e gera os círculos próprios de cada uma (`splitStringsByRadius`, `specificRadiusContours`); `app.js` (`ensureContours`) soma os dois conjuntos.
 5. `src/render.js` compõe a prancha de conferência em canvas, sem substituir dados inválidos por fallback.
    - O deslocamento da seta do norte é lido de `report.northArrow` para preservar a margem da moldura.
    - A legenda deriva o rótulo PDO/PDE pela estrutura sob o ponto de disparo, ajusta a fonte dos raios e tenta posições livres antes de compactar a caixa.

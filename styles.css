@@ -259,6 +259,14 @@ button { cursor: pointer; }
 .radius-reduced-toggle input[type="checkbox"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .field.is-reduced .radius-reduced-toggle { color: var(--ink); }
 .field.is-reduced input[type="number"] { border-left: 3px solid #e0b100; }
+.string-radius { display: grid; gap: 6px; margin-top: 6px; }
+.string-radius-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.string-radius-fields[hidden] { display: none; }
+.string-radius-fields label { display: grid; gap: 4px; min-width: 0; }
+.string-radius-fields span { color: var(--muted); font: 500 9px 'IBM Plex Mono', monospace; }
+.string-radius-fields input { width: 100%; min-width: 0; min-height: 30px; border: 1px solid var(--line); border-radius: 0; padding: 0 8px; outline: 0; color: var(--ink); background: #fbfdfc; font-size: 11px; }
+.string-radius-fields input:focus { border-color: var(--enaex-red); background: #fff; box-shadow: 0 0 0 3px rgba(238,27,47,.12); }
+.string-radius-fields input::placeholder { color: #a1adb0; }
 
 .preview-zoom-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 14px; width: min(100%, 1200px); margin: 0 auto 8px; border: 1px solid var(--line); border-left: 3px solid var(--ink); border-radius: 0; padding: 6px 8px; background: #fff; box-shadow: 0 4px 12px rgba(38,51,63,.04); }
 .preview-zoom-controls { display: inline-flex; align-items: center; gap: 6px; }

@@ -10,6 +10,7 @@ import { clampZoom, validatePreviewZoomConfig, wheelZoomFactor } from '../src/pr
 import { layoutStringThumbnail, stringThumbnailSvg } from '../src/string-thumbnail.js';
 import { placePopover } from '../src/point-popover.js';
 import { convertHoleEntities, extractHoles, holeOutline, uniqueHoles, validateHoleStringConfig } from '../src/holes.js';
+import { defaultStringRadius, normalizeStringRadius, parseSpecificRadius, specificRadiusContours, specificRadiusKey, splitStringsByRadius } from '../src/specific-radius.js';
 
 const firingOptions = Array.from({ length: 20 }, () => ({}));
 assignFiringPointIdentity(firingOptions, () => 0);
@@ -74,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.33');
+assert.equal(appConfig.app.version, '1.20.37');
 // Zoom de visualização: configuração, validação e cálculos puros. Não pode alterar o canvas exportado.
 const previewZoom = appConfig.previewZoom;
 validatePreviewZoomConfig(previewZoom);
@@ -429,7 +430,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.33/, 'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.37/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -471,7 +472,7 @@ drawPointIcon(cardRecorder, 'card', {}, 14, 14, 28, { image: null, colors: appCo
 assert.ok(cardRecorder.calls.includes('strokeRect'), 'sem imagem, o cartão usa o mesmo contorno de reserva do croqui');
 assert.match(renderSource, /drawPointIcon\(ctx, kind, point, transform\.x\(point\), transform\.y\(point\), size, \{ image, colors \}\)/, 'os pontos de disparo e de cartões do croqui precisam usar a função compartilhada');
 assert.match(renderSource, /drawPointIcon\(ctx, 'blocking', point, transform\.x\(point\), transform\.y\(point\), size, \{ blockingIcon: icon \}\)/, 'os pontos de bloqueio do croqui precisam usar a função compartilhada');
-assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.33'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
+assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.37'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
 assert.match(appSource, /function paintPointIcon\(element, kind, point\) \{[\s\S]*drawPointIcon\(ctx, kind, point, center, center/, 'a lista de pontos precisa desenhar o ícone real do croqui');
 assert.doesNotMatch(appSource, /point-swatch/, 'o marcador genérico da lista de pontos foi substituído pelo ícone real');
 assert.match(appSource, /function structureThumbColor\(structure\) \{[\s\S]{0,120}colors\.red : colors\.blue/, 'a miniatura da estrutura usa o vermelho de EVACUAR e o azul de LIBERADO do croqui');
@@ -730,6 +731,41 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.equal(fakeCtx.fillStyle, colors.red, 'a seta precisa usar a cor vermelha de produção do croqui');
   assert.throws(() => drawCardArrow(fakeCtx, { x: 1, y: 1 }, { x: (p) => p.x, y: (p) => p.y }, { card: 30 }, { ...arrowConfig, haloWidth: undefined }, colors), /haloWidth/, 'configuração ausente da seta precisa falhar, sem valores improvisados');
   assert.match(renderSource, /drawCardArrow\(ctx, point, transform, model\.pointIconSizes, config\.report\.cardArrow, colors\)/, 'a seta precisa ser desenhada em cada ponto de entrega de cartões');
+}
+
+// Raio específico por string (v1.20.37): a string com raio próprio sai do raio geral e recebe só os seus círculos.
+{
+  // Os testes anteriores substituem globalThis.polygonClipping por stubs; recarrega a biblioteca real.
+  vm.runInThisContext(await fs.readFile(new URL('../vendor/polygon-clipping.min.js', import.meta.url), 'utf8'));
+  const lineAt = (x0, y0) => [{ type: 'polyline', closed: false, points: [{ x: x0, y: y0 }, { x: x0 + 10, y: y0 }] }];
+  const general = { id: 'g1', name: 'PP1', label: 'PP1', blastType: 'production', entities: lineAt(0, 0), radius: defaultStringRadius() };
+  const specific = { id: 's1', name: 'PP2', label: 'PP2', blastType: 'production', entities: lineAt(1000, 0), radius: { specific: true, people: 100, machine: null } };
+  assert.deepEqual(defaultStringRadius(), { specific: false, people: null, machine: null });
+  assert.deepEqual(normalizeStringRadius(undefined), { specific: false, people: null, machine: null }, 'projeto anterior sem raio deve valer o raio geral');
+  assert.throws(() => normalizeStringRadius({ specific: true, people: -5, machine: null }), /inválido/, 'raio negativo precisa ser recusado, sem fallback silencioso');
+  assert.throws(() => normalizeStringRadius({ specific: 'sim', people: null, machine: null }), /inválida/, 'a flag de raio específico precisa ser booleana');
+  assert.equal(parseSpecificRadius('', 'people'), null, 'campo vazio não desenha raio');
+  assert.equal(parseSpecificRadius('0', 'machine'), null, 'zero não desenha raio');
+  assert.equal(parseSpecificRadius('250', 'people'), 250);
+  assert.throws(() => parseSpecificRadius('-1', 'machine'), /inválido/);
+  const { general: generalItems, specific: specificItems } = splitStringsByRadius([general, specific]);
+  assert.deepEqual(generalItems.map((item) => item.id), ['g1'], 'só a string sem raio específico entra no cálculo geral');
+  assert.deepEqual(specificItems.map((item) => item.id), ['s1'], 'a string com raio específico precisa ser separada');
+  const generalOnly = buildRadiusContours(flattenStringEntities(generalItems), [50, 300]);
+  assert.ok(generalOnly.length && boundsOfContours(generalOnly).maxX < 500, 'o raio geral não pode alcançar a string com raio específico');
+  const ownContours = specificRadiusContours(specificItems);
+  assert.deepEqual(ownContours.map((item) => [item.kind, item.radius, item.specific, item.stringLabel]), [['people', 100, true, 'PP2']], 'raio específico de pessoas precisa gerar um único círculo próprio; máquinas vazio não gera');
+  const ownBounds = boundsOfContours(ownContours);
+  assert.ok(ownBounds.minX > 850 && ownBounds.maxX < 1150, 'o círculo específico (100 m) precisa ficar em torno da própria string, x≈1000');
+  assert.notEqual(specificRadiusKey(general), specificRadiusKey(specific), 'a chave de cache precisa mudar quando o raio específico muda');
+  assert.match(appSource, /splitStringsByRadius\(visible\)/, 'ensureContours precisa separar o raio geral do específico');
+  assert.match(appSource, /state\.radiusContours = \[\.\.\.generalContours, \.\.\.specificRadiusContours\(specific\)\]/, 'os círculos específicos precisam ser somados aos gerais, não recalculados junto com eles');
+  assert.match(appSource, /validateProjectFile\(project\)[\s\S]*?normalizeStringRadius\(item\?\.radius\)/, 'o arquivo de projeto precisa validar o raio de cada string antes de alterar a tela');
+  assert.match(appSource, /copy\.append\(select, input, meta, stringRadiusControl\(item\)\)/, 'cada poligonal precisa mostrar o controle de raio específico');
+  assert.match(appHtml, /Strings com raio específico/, 'a seção de raios precisa explicar que strings específicas saem do cálculo geral');
+  assert.match(stylesSource, /\.string-radius-fields\[hidden\] \{ display: none; \}/, 'os campos de raio específico precisam respeitar o atributo hidden');
+  assert.match(renderSource, /RAIO DE SEGURANÇA ESPECÍFICO/, 'a legenda precisa identificar o raio específico');
+  assert.match(renderSource, /reduced: false, label: `Cx\(r\)=/, 'raio específico não usa o rótulo de raio reduzido do geral');
 }
 
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);
