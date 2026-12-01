@@ -840,7 +840,8 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const biggerSpecific = biggerDisplay.find((contour) => contour.specific);
   assert.ok(biggerSpecific, 'raio maior que o geral precisa aparecer');
   assert.equal(biggerSpecific.color, '#00ffc3', 'o raio específico precisa manter a cor do tom');
-  assert.equal(biggerSpecific.mask, undefined, 'o maior raio não é coberto por nenhum outro do mesmo tipo');
+  const insideAny = (point, polygons) => polygons.some((polygon) => { const ring = polygon[0]; let inside = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i]; const [xj, yj] = ring[j]; if ((yi > point[1]) !== (yj > point[1]) && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside; } return inside; });
+  assert.ok(biggerSpecific.polygons[0][0].every(([x, y]) => !insideAny([x, y], biggerSpecific.mask)), 'a borda do maior raio aparece inteira: nenhum ponto dela cai dentro do geral que ele engloba');
   const biggerGeneral = biggerDisplay.find((contour) => Number(contour.radius) === 100);
   assert.ok(biggerGeneral.mask?.length, 'o geral coberto pelo específico maior precisa ter o traço oculto');
   assert.ok(polygonsArea(clip.difference(biggerGeneral.polygons, biggerGeneral.mask)) < 1, 'o geral totalmente coberto não pode ter traço visível');
@@ -860,7 +861,7 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const shown = concentricDisplay.filter((contour) => contour.specific);
   assert.equal(shown.length, 1, 'raios concêntricos do mesmo tipo: só o maior pode aparecer');
   assert.equal(Number(shown[0].radius), 600, 'o raio exibido precisa ser o maior');
-  assert.equal(shown[0].mask, undefined, 'o maior não é coberto');
+  assert.ok(shown[0].mask?.length, 'o maior precisa ter o traço dos demais do tipo ocultado no desenho');
   assert.equal(unionArea(concentricDisplay.map((contour) => contour.polygons)), unionArea(concentric.map((contour) => contour.polygons)), 'a união dos concêntricos precisa ser a mesma');
 
   // Tipos diferentes: máquinas (150) dentro de pessoas (300), mesmo centro. Cada tipo mantém o seu raio: o de máquinas não some.
@@ -871,6 +872,16 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.equal(crossShown.length, 2, 'o raio de máquinas não pode sumir por causa do raio de pessoas');
   assert.ok(crossShown.some((contour) => contour.kind === 'machine' && !contour.mask), 'o raio de máquinas precisa aparecer inteiro');
   assert.ok(crossShown.find((contour) => contour.kind === 'people').mask === undefined, 'o raio de pessoas, maior, não é coberto');
+
+  // Dois específicos de pessoas que se cruzam: cada um oculta o arco que cai dentro do outro; sobra a borda externa.
+  const crossing = specificRadiusContours([specificAt(1000, 300), specificAt(1250, 300)]);
+  const crossingDisplay = resolveRadiusDisplay([], crossing, generalRadii).filter((contour) => contour.specific);
+  assert.equal(crossingDisplay.length, 2, 'dois específicos de mesmo tamanho que se cruzam aparecem, cada um com a sua borda');
+  crossingDisplay.forEach((contour) => {
+    const other = crossingDisplay.find((candidate) => candidate !== contour);
+    assert.ok(contour.polygons[0][0].some(([x, y]) => insideAny([x, y], other.polygons)), 'o arco de cada um que cai dentro do outro precisa ficar oculto');
+    assert.ok(contour.mask?.length, 'cada específico precisa ter o arco interno do outro oculto no desenho');
+  });
 
   assert.match(appSource, /displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os contornos exibidos precisam passar pelo recorte com o geral');
   const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.url), 'utf8');

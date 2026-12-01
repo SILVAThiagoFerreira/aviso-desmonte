@@ -154,14 +154,15 @@ export function specificRadiusContours(items = []) {
   });
 }
 
-// Como o raio aparece (v1.20.37). Dentro de cada tipo (pessoas, máquinas) vale um contorno único:
+// Como o raio aparece (v1.20.37). Há um único raio por tipo (pessoas e máquinas), a soma de todos:
+// o geral e os específicos do mesmo tipo formam uma envoltória, e só o contorno dessa envoltória aparece.
 // - raio específico igual ao geral do mesmo tipo: é englobado no geral, que mantém a própria cor;
-// - demais raios do tipo, do maior para o menor: cada um é desenhado inteiro, mas o traço que cai dentro de
-//   um raio maior já exibido fica oculto (`mask`, recortado no desenho). Um raio que cabe inteiro dentro de
-//   outro do mesmo tipo não aparece e sai da legenda.
-// Tipos diferentes não se ocultam entre si: cada tipo mantém a própria cor, então o raio de máquinas nunca
-// some por causa do raio de pessoas.
-// Os polígonos (`polygons`) não mudam, então a união dos contornos e a classificação de áreas e hachura continuam iguais.
+// - nos demais casos, cada círculo do tipo é desenhado com o traço que cai dentro de qualquer outro círculo
+//   do mesmo tipo oculto (`mask`, recortado no desenho). Assim sobra só a borda externa de cada tipo; o trecho
+//   de cada círculo mantém o seu traço (específico tracejado, geral sólido).
+// Um específico totalmente coberto por outros do tipo não aparece e sai da legenda.
+// Tipos diferentes não se ocultam entre si. Os polígonos (`polygons`) não mudam, então a união dos contornos e
+// a classificação de áreas e hachura continuam iguais.
 export function resolveRadiusDisplay(generalContours = [], specificContours = [], generalRadii = {}) {
   const clip = globalThis.polygonClipping;
   if (!clip?.union || !clip?.difference) throw new Error('Biblioteca de recorte de polígonos indisponível para o raio específico.');
@@ -176,12 +177,18 @@ export function resolveRadiusDisplay(generalContours = [], specificContours = []
       entries.push({ ...specific });
     });
     if (match) entries.push(match);
-    entries.sort((a, b) => Number(b.radius) - Number(a.radius) || Number(Boolean(a.specific)) - Number(Boolean(b.specific)));
-    let covered = [];
-    entries.forEach((entry) => {
-      if (covered.length) entry.mask = covered;
-      const visible = covered.length ? clip.difference(entry.polygons, covered) : entry.polygons;
-      covered = covered.length ? clip.union(covered, entry.polygons) : entry.polygons;
+    // Geometrias idênticas (mesma string duas vezes) contam uma vez, para que uma não oculte a outra.
+    const seen = new Set();
+    const unique = entries.filter((entry) => {
+      const key = JSON.stringify(entry.polygons);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    unique.forEach((entry, index) => {
+      const others = unique.filter((_, other) => other !== index).map((other) => other.polygons);
+      if (others.length) entry.mask = clip.union(...others);
+      const visible = others.length ? clip.difference(entry.polygons, entry.mask) : entry.polygons;
       if (entry.specific && visible.length) displayed.push(entry);
     });
   });
