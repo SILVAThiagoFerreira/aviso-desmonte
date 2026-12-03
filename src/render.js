@@ -733,33 +733,42 @@ function drawStructureMarker(ctx, structure, transform, colors, displayPoint = n
   const number = String(structure.id).replace('structure-', ''); ctx.globalAlpha = 1; ctx.font = `700 ${labelSize}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, labelSize * .34); ctx.strokeStyle = '#ffffff'; ctx.strokeText(number, x, y + 1); ctx.fillStyle = '#111111'; ctx.fillText(number, x, y + 1); ctx.restore();
 }
 
-// ROMPAD: ícone de status (liberado ou bloqueado) acima do número da estrutura configurada. O tamanho cabe na
-// área da poligonal dessa estrutura (maxBoxFraction do menor lado, sem passar do número) e o ícone fica centralizado
-// sobre o ponto, sem cobrir o número. Status "nao-aplica" não desenha nada.
-function drawRompadIcon(ctx, rompad, structurePoints, areaEntities, transform, labelSize) {
-  if (!rompad?.icon || (rompad.status !== 'liberado' && rompad.status !== 'bloqueado')) return;
+// ROMPAD: layout, em pixels do croqui, do ícone de status e do número da estrutura configurada. O ícone fica acima e
+// o número desce logo abaixo dele, centralizados no ponto da estrutura. O conjunto é reduzido e deslocado para caber
+// dentro da poligonal dessa estrutura, então o número continua visível e dentro da área. "nao-aplica" não gera layout.
+function rompadLayout(rompad, structurePoints, areaEntities, transform, labelSize) {
+  if (!rompad?.icon || (rompad.status !== 'liberado' && rompad.status !== 'bloqueado')) return null;
   const structure = structurePoints.find((item) => String(item.id).replace('structure-', '') === rompad.structureId);
-  const anchor = structure?.point;
-  if (!structure || !anchor) return;
+  if (!structure?.point) return null;
+  const anchor = { x: transform.x(structure.point), y: transform.y(structure.point) };
   const polygon = areaEntities.filter((entity) => entity.structureId === structure.id).flatMap((entity) => entity.points || []).map((point) => ({ x: transform.x(point), y: transform.y(point) }));
   const xs = polygon.map((point) => point.x); const ys = polygon.map((point) => point.y);
   const minX = polygon.length ? Math.min(...xs) : anchor.x; const maxX = polygon.length ? Math.max(...xs) : anchor.x;
   const minY = polygon.length ? Math.min(...ys) : anchor.y; const maxY = polygon.length ? Math.max(...ys) : anchor.y;
-  const boxSide = Math.min(maxX - minX, maxY - minY);
-  const bottom = anchor.y - labelSize * .75 - rompad.gapPx;
-  const available = bottom - minY;
-  const size = Math.max(rompad.minSizePx, Math.min(rompad.maxBoxFraction * boxSide, available));
-  const scale = size / Math.max(rompad.icon.width, rompad.icon.height);
-  const drawWidth = rompad.icon.width * scale; const drawHeight = rompad.icon.height * scale;
-  const centerX = polygon.length && drawWidth < maxX - minX ? Math.min(Math.max(anchor.x, minX + drawWidth / 2), maxX - drawWidth / 2) : anchor.x;
+  const boxWidth = maxX - minX; const boxHeight = maxY - minY;
+  const aspect = rompad.icon.height / rompad.icon.width;
+  // Ícone (largura = size), espaço e número precisam caber em 90% da altura da poligonal e 90% da largura.
+  let size = Math.max(rompad.minSizePx, rompad.maxBoxFraction * Math.min(boxWidth, boxHeight));
+  size = Math.min(size, boxWidth * .9, (boxHeight * .9 - rompad.gapPx - labelSize) / aspect);
+  size = Math.max(size, rompad.minSizePx);
+  const height = size * aspect;
+  const stackHeight = height + rompad.gapPx + labelSize;
+  const centerX = boxWidth >= size ? Math.min(Math.max(anchor.x, minX + size / 2), maxX - size / 2) : anchor.x;
+  const top = Math.min(Math.max(anchor.y - stackHeight / 2, minY), maxY - stackHeight);
+  return { image: rompad.icon, iconX: centerX - size / 2, iconY: top, iconWidth: size, iconHeight: height, labelX: centerX, labelY: top + height + rompad.gapPx + labelSize / 2 };
+}
+
+function drawRompadIcon(ctx, layout) {
+  if (!layout) return;
   ctx.save(); ctx.globalAlpha = 1;
-  ctx.drawImage(rompad.icon, centerX - drawWidth / 2, bottom - drawHeight, drawWidth, drawHeight);
+  ctx.drawImage(layout.image, layout.iconX, layout.iconY, layout.iconWidth, layout.iconHeight);
   ctx.restore();
 }
 
-function drawStructurePositionLabel(ctx, structure, point, transform, labelSize = 16) {
+// canvasPoint (opcional) posiciona o número direto em pixels do croqui, usado quando o ROMPAD desloca o número.
+function drawStructurePositionLabel(ctx, structure, point, transform, labelSize = 16, canvasPoint = null) {
   if (!point) return;
-  const x = transform.x(point); const y = transform.y(point); const number = String(structure.id).replace('structure-', '');
+  const x = canvasPoint ? canvasPoint.x : transform.x(point); const y = canvasPoint ? canvasPoint.y : transform.y(point); const number = String(structure.id).replace('structure-', '');
   ctx.save(); ctx.globalAlpha = 1; ctx.font = `700 ${labelSize}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, labelSize * .34); ctx.strokeStyle = '#ffffff'; ctx.strokeText(number, x, y + 1); ctx.fillStyle = '#111111'; ctx.fillText(number, x, y + 1); ctx.restore();
 }
 function drawStructurePolygonNumber(ctx, structure, entities, transform, status, labelSize = 16) {
@@ -917,8 +926,12 @@ export function drawReport(canvas, model, config, options = {}) {
     // Os números das áreas são a camada de identificação mais importante:
     // desenhe-os por último para permanecerem legíveis sobre strings,
     // contornos, hachuras, pontos operacionais e o rascunho de uma string.
-    structurePoints.forEach((structure) => structure.points.forEach((point) => drawStructurePositionLabel(ctx, structure, point, transform, model.areaNumberSize)));
-    drawRompadIcon(ctx, model.rompad, structurePoints, areaEntities, transform, model.areaNumberSize);
+    const rompad = rompadLayout(model.rompad, structurePoints, areaEntities, transform, model.areaNumberSize);
+    structurePoints.forEach((structure) => structure.points.forEach((point, index) => {
+      const moved = rompad && index === 0 && String(structure.id).replace('structure-', '') === model.rompad.structureId;
+      drawStructurePositionLabel(ctx, structure, point, transform, model.areaNumberSize, moved ? { x: rompad.labelX, y: rompad.labelY } : null);
+    }));
+    drawRompadIcon(ctx, rompad);
     ctx.restore();
   }
   drawNorth(ctx, map, config.report.northArrow); drawScale(ctx, map, transform, bounds); const legend = transform ? drawLegend(ctx, { ...model, areas: model.areas, statusAreas: model.structures?.length ? model.structures : model.areas, legendSettings: config.report.legend, blockingIconStyle: config.report.blockingIcon, firingPointLegendLabels: firingPointLegendLabels(model, config.report.legend, transform) }, map, colors, transform, stringFillOpacity) : null; drawPanel(ctx, { ...model, meta: { ...model.meta, dateLabel: model.meta.date ? new Date(`${model.meta.date}T12:00:00`).toLocaleDateString('pt-BR') : 'DATA NÃO INFORMADA' } }, panel, colors);
