@@ -75,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.38');
+assert.equal(appConfig.app.version, '1.20.39');
 // Zoom de visualização: configuração, validação e cálculos puros. Não pode alterar o canvas exportado.
 const previewZoom = appConfig.previewZoom;
 validatePreviewZoomConfig(previewZoom);
@@ -430,7 +430,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.38/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.39/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -472,7 +472,7 @@ drawPointIcon(cardRecorder, 'card', {}, 14, 14, 28, { image: null, colors: appCo
 assert.ok(cardRecorder.calls.includes('strokeRect'), 'sem imagem, o cartão usa o mesmo contorno de reserva do croqui');
 assert.match(renderSource, /drawPointIcon\(ctx, kind, point, transform\.x\(point\), transform\.y\(point\), size, \{ image, colors \}\)/, 'os pontos de disparo e de cartões do croqui precisam usar a função compartilhada');
 assert.match(renderSource, /drawPointIcon\(ctx, 'blocking', point, transform\.x\(point\), transform\.y\(point\), size, \{ blockingIcon: icon \}\)/, 'os pontos de bloqueio do croqui precisam usar a função compartilhada');
-assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.38'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
+assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.39'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
 assert.match(appSource, /function paintPointIcon\(element, kind, point\) \{[\s\S]*drawPointIcon\(ctx, kind, point, center, center/, 'a lista de pontos precisa desenhar o ícone real do croqui');
 assert.doesNotMatch(appSource, /point-swatch/, 'o marcador genérico da lista de pontos foi substituído pelo ícone real');
 assert.match(appSource, /function structureThumbColor\(structure\) \{[\s\S]{0,120}colors\.red : colors\.blue/, 'a miniatura da estrutura usa o vermelho de EVACUAR e o azul de LIBERADO do croqui');
@@ -937,7 +937,12 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   // Mesmo ícone e tamanho do bloqueio; a imagem entra no croqui, no PDF (mesmo canvas) e na legenda.
   assert.match(renderSource, /kind === 'interdicted'/, 'o desenho precisa tratar o tipo interditado');
   assert.match(renderSource, /model\.interdictedPoints \|\| \[\]\)\.forEach\(\(point\) => drawPointMarker\(ctx, point, transform, model\.interdictedIcon/, 'os interditados precisam ser desenhados no croqui');
-  assert.match(appSource, /interdicted: Math\.max\(16, Math\.min\(120, readNumber\('blockingPointSize'\)/, 'o tamanho do interditado precisa seguir o do bloqueio');
+  assert.match(appSource, /interdicted: Math\.max\(16, Math\.min\(120, readNumber\('firingPointSize'\)/, 'o tamanho do interditado precisa seguir o do ponto de disparo');
+  assert.match(renderSource, /export function withIconHalo\(/, 'o ícone do interditado precisa ter borda branca (withIconHalo)');
+  assert.match(appSource, /withIconHalo\(icon, halo\)/, 'a borda precisa ser aplicada ao carregar o ícone');
+  assert.match(appHtml, /assets\/interditado\.png/, 'o botão Interditado precisa mostrar o ícone');
+  assert.ok(/^#[0-9a-f]{6}$/i.test(appConfig.report.interditadoIcon.haloColor) && appConfig.report.interditadoIcon.haloRatio > 0 && appConfig.report.interditadoIcon.haloRatio < 0.5, 'a borda do interditado precisa de cor e largura válidas no config.json');
+  assert.match(renderSource, /interditado[^\n]*uma única entrada|rows\.push\(\{ icon: 'interdicted', label: legendSettings\.interdictedDefaultLabel \}\)/, 'a legenda precisa de uma única entrada de interditado');
   assert.match(appSource, /kind === 'interdicted' \? state\.interditadoIcon/, 'o ícone da lista precisa ser o mesmo do croqui');
   assert.ok(await fs.stat(new URL('../assets/interditado.png', import.meta.url)).then((stat) => stat.size > 0), 'o ícone do interditado precisa existir');
   assert.match(appHtml, /id="addInterdictedPointButton"/, 'o botão Interditado precisa estar na barra de inserção');
