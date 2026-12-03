@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.49"
+    "version": "1.20.51"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -71,6 +71,7 @@
     "noticeTable": { "width": 1542, "height": 250, "border": { "color": "#000000", "width": 3 } },
     "stringFillOpacity": 0.6,
     "radiusStroke": { "width": 4, "haloWidth": 7, "haloColor": "rgba(10,20,25,0.35)", "specificDash": [22, 14] },
+    "scaleBar": { "maxWidth": 200, "barHeight": 8, "fontSize": 11 },
     "northArrow": { "offsetX": 78, "offsetY": 78, "compassRose": { "color": "#ffffff", "haloColor": "rgba(10,20,25,0.6)", "outerRadius": 26, "innerRadius": 8, "labelRadius": 34, "minorLabelRadius": 22, "fontSize": 15, "minorFontSize": 11 } },
     "interditadoIcon": { "haloColor": "#ffffff", "haloRatio": 0.045 },
     "cardArrow": { "lengthFactor": 0.9, "gapFactor": 0.12, "headLengthFactor": 0.36, "headWidthFactor": 0.34, "shaftWidthFactor": 0.12, "haloWidth": 2.5, "haloColor": "#ffffff" },
