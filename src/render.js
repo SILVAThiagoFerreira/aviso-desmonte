@@ -860,6 +860,8 @@ export function drawNoticeTable(canvas, model, config) {
   canvas.style.width = logicalWidth > table.width ? `${logicalWidth}px` : '';
   ctx.setTransform(outputScale, 0, 0, outputScale, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   drawNoticeFooter(ctx, normalizedModel, { x: 0, y: 0, width: logicalWidth, height: table.height }, config.report.colors);
+  // Borda preta só no contorno externo da tabela: metade da espessura fica dentro do quadro.
+  const border = table.border; ctx.save(); ctx.strokeStyle = border.color; ctx.lineWidth = border.width; ctx.strokeRect(border.width / 2, border.width / 2, logicalWidth - border.width, table.height - border.width); ctx.restore();
 }
 
 export function drawReport(canvas, model, config, options = {}) {
