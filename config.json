@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.43"
+    "version": "1.20.44"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -25,7 +25,8 @@
   "rompad": {
     "structureId": "04",
     "icons": { "liberado": "assets/rompad-liberado.png", "bloqueado": "assets/rompad-bloqueado.png" },
-    "maxBoxFraction": 0.5,
+    "maxBoxFraction": 0.6,
+    "legendLabels": { "liberado": "ROMPAD Liberado", "bloqueado": "ROMPAD Bloqueado" },
     "gapPx": 4,
     "minSizePx": 8
   },

@@ -2,7 +2,7 @@ import { parseDxf, parseGeoJson } from './src/dxf.js';
 import { boundsOfContours, buildRadiusContours, boundsOf, dedupeEntities, fitBoundsToAspect, flattenStringEntities, mergeBounds, paddedBounds, unionContourPolygons } from './src/geometry.js?v=1.20.27';
 import { decodeGeoTiff } from './src/geotiff.js';
 import { PROJECT_CRS } from './src/crs.js';
-import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.43';
+import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.44';
 import { interditadosSetupProblem, newInterditadoId, parseInterditadosPayload, serializeInterditadosPoints, validateInterditadosConfig } from './src/interditados.js?v=1.20.41';
 import { assignSpecificRadiusColors, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from './src/specific-radius.js?v=1.20.37';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.22';
@@ -207,7 +207,7 @@ function render() { if (!state.config) return; ensureStructureOverrideControls()
 const ROMPAD_STATUSES = ['liberado', 'bloqueado', 'nao-aplica'];
 function rompadModel() {
   const config = state.config.rompad; const status = $('rompadStatus')?.value || 'nao-aplica';
-  return { status, icon: state.rompadIcons[status] || null, structureId: config.structureId, maxBoxFraction: config.maxBoxFraction, gapPx: config.gapPx, minSizePx: config.minSizePx };
+  return { status, icon: state.rompadIcons[status] || null, legendLabel: config.legendLabels?.[status] || null, structureId: config.structureId, maxBoxFraction: config.maxBoxFraction, gapPx: config.gapPx, minSizePx: config.minSizePx };
 }
 // Interditados: pontos fixos lidos da planilha do Google Drive (backend/Interditados.gs). A planilha é a fonte da verdade:
 // cada inserção, remoção, movimento ou troca de nome regrava a lista inteira. Enquanto a leitura não tiver sido feita
