@@ -514,9 +514,9 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
   if (model.blockingPoints?.length) (model.blockingPoints).forEach((point, index) => rows.push({ icon: 'blocking', color: point.color, label: blockingPointLegendLabel(legendSettings.blockingPointLabel, index + 1) }));
   else if (!model.pointCounts?.blocking) rows.push({ icon: 'blocking', color: colors.ink, label: legendSettings.blockingPointDefaultLabel });
   if (model.cardPoints?.length || !model.pointCounts?.card) rows.push({ icon: 'card', label: legendSettings.cardPointLabel });
-  // Interditados vêm da planilha: cada um aparece com o nome informado; sem pontos, a entrada genérica.
-  if (model.interdictedPoints?.length) model.interdictedPoints.forEach((point) => rows.push({ icon: 'interdicted', label: point.label }));
-  else if (!model.pointCounts?.interdicted) rows.push({ icon: 'interdicted', label: legendSettings.interdictedDefaultLabel });
+  // Interditados vêm da planilha. A legenda tem uma única entrada para o tipo, com o rótulo genérico,
+  // mesmo quando há vários pontos; ela aparece com pontos visíveis ou enquanto a lista está vazia.
+  if (model.interdictedPoints?.length || !model.pointCounts?.interdicted) rows.push({ icon: 'interdicted', label: legendSettings.interdictedDefaultLabel });
   const shown = strings.slice(0, 24); const nameRows = strings.length ? Math.ceil(shown.length / 2) : 0; const overflow = Math.max(strings.length - shown.length, 0);
   const settings = legendSettings;
   const baseWidth = strings.length ? 470 : 430;
@@ -560,6 +560,29 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
     if (overflow) { ctx.fillStyle = colors.muted; ctx.font = `${10 * scale}px Arial`; ctx.fillText(`+ ${overflow} poligonal(is) não exibida(s) na legenda`, x + 18 * scale, y + height - 14 * scale); }
   }
   ctx.restore(); return placement;
+}
+
+// Ícone com borda: uma silhueta na cor do halo é repetida em volta da imagem, que fica centralizada dentro da
+// mesma área. A borda (haloRatio, fração da maior dimensão) fica dentro do quadro, então o ícone ocupa o
+// tamanho configurado sem vazar. Feito uma vez por carregamento, em report.interditadoIcon.
+export function withIconHalo(image, { haloColor, haloRatio }) {
+  const width = image.width; const height = image.height;
+  const pad = Math.round(Math.max(width, height) * haloRatio);
+  const fit = Math.min((width - 2 * pad) / width, (height - 2 * pad) / height);
+  const drawWidth = width * fit; const drawHeight = height * fit;
+  const x0 = (width - drawWidth) / 2; const y0 = (height - drawHeight) / 2;
+  const silhouette = document.createElement('canvas'); silhouette.width = Math.ceil(drawWidth); silhouette.height = Math.ceil(drawHeight);
+  const silhouetteContext = silhouette.getContext('2d');
+  silhouetteContext.drawImage(image, 0, 0, silhouette.width, silhouette.height);
+  silhouetteContext.globalCompositeOperation = 'source-in'; silhouetteContext.fillStyle = haloColor; silhouetteContext.fillRect(0, 0, silhouette.width, silhouette.height);
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d');
+  for (let step = 0; step < 24; step += 1) {
+    const angle = (step / 24) * Math.PI * 2;
+    context.drawImage(silhouette, x0 + Math.cos(angle) * pad, y0 + Math.sin(angle) * pad, drawWidth, drawHeight);
+  }
+  context.drawImage(image, x0, y0, drawWidth, drawHeight);
+  return canvas;
 }
 
 // Sinal "proibido" em vetor, usado só se a imagem do interditado não carregar: disco vermelho com barra branca.
