@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.41"
+    "version": "1.20.42"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -15,6 +15,7 @@
     "pointIconSizes": { "firing": 48, "blocking": 25, "card": 30 },
     "areaNumberSize": 10,
     "structureCatalog": "data/structures.json",
+    "defaultProjectFile": "data/projeto-padrao.json",
     "structurePointsSource": {
       "dwg": "ESTRUTURAS PROXIMAS/ID - PONTOS.dwg",
       "dxf": "ESTRUTURAS PROXIMAS/ID - PONTOS.dxf",

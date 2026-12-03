@@ -75,7 +75,13 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.41');
+assert.equal(appConfig.app.version, '1.20.42');
+// Projeto padrão (v1.20.42): carregado ao abrir a página pelo mesmo caminho da importação de arquivo de projeto.
+const defaultProject = JSON.parse(await fs.readFile(new URL(`../${appConfig.defaultPreset.defaultProjectFile}`, import.meta.url), 'utf8'));
+assert.equal(defaultProject.format, 'aviso-desmonte-project', 'o projeto padrão precisa ser um arquivo de projeto válido');
+assert.equal(defaultProject.version, 1, 'a versão do arquivo de projeto padrão precisa ser a suportada');
+assert.ok(Array.isArray(defaultProject.strings) && Array.isArray(defaultProject.structures), 'o projeto padrão precisa trazer strings e estruturas');
+assert.match(appSource, /await applyDefaultProjectFile\(\)/, 'o projeto padrão precisa ser aplicado ao abrir o app');
 // ROMPAD (v1.20.41): campo de status no ponto 04, dois ícones e desenho acima do número, dentro da poligonal.
 assert.equal(appConfig.rompad.structureId, '04', 'o ROMPAD precisa apontar para a estrutura 04');
 assert.ok(appConfig.rompad.maxBoxFraction > 0 && appConfig.rompad.maxBoxFraction <= 1, 'maxBoxFraction precisa estar entre 0 e 1');
@@ -440,7 +446,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.41/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.42/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);

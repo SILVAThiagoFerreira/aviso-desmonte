@@ -4,7 +4,7 @@ Gerador de pranchas de área de influência para avisos de desmonte. O site rece
 
 ## Uso
 
-1. Abra o site publicado no GitHub Pages ou rode um servidor local na raiz (`python -m http.server 8000`).
+1. Abra o site publicado no GitHub Pages ou rode um servidor local na raiz (`python -m http.server 8000`). Ao abrir, o app carrega o projeto padrão de `data/projeto-padrao.json` (`defaultPreset.defaultProjectFile` no `config.json`), pelo mesmo caminho de `Importar arquivo de projeto`. Para trocar o padrão, substitua esse arquivo ou aponte outro caminho.
 2. Informe data, horário, empresa/operação e local.
 3. Escolha um dos ortomosaicos do catálogo (Mina, PDE Norte, PDE Sul ou Estoque) e clique em `Carregar`, ou use `Carregar todas no mapa` para exibir as quatro camadas georreferenciadas em conjunto. O botão `Substituir / atualizar ortomosaico` grava uma versão local no navegador, sem alterar o TIFF original; `Restaurar original` remove essa substituição.
 4. Carregue uma imagem de fundo quando houver outro ortomosaico ou use a imagem de referência apenas para conferência visual.
