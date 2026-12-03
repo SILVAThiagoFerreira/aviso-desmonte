@@ -133,10 +133,10 @@ function drawContours(ctx, contours, transform, colors, radii, stroke) {
 function drawNorth(ctx, box, settings = {}) {
   const x = box.x + Number(settings.offsetX ?? 78); const y = box.y + Number(settings.offsetY ?? 100);
   const rose = settings.compassRose || {};
-  const outer = Number(rose.outerRadius); const inner = Number(rose.innerRadius); const labelRadius = Number(rose.labelRadius);
+  const outer = Number(rose.outerRadius); const inner = Number(rose.innerRadius); const labelRadius = Number(rose.labelRadius); const minorLabelRadius = Number(rose.minorLabelRadius);
   const fontSize = Number(rose.fontSize); const minorFontSize = Number(rose.minorFontSize);
   const color = rose.color; const haloColor = rose.haloColor;
-  [outer, inner, labelRadius, fontSize, minorFontSize].forEach((value) => { if (!Number.isFinite(value) || value <= 0) throw new Error('report.northArrow.compassRose precisa de raios e tamanhos de fonte positivos.'); });
+  [outer, inner, labelRadius, minorLabelRadius, fontSize, minorFontSize].forEach((value) => { if (!Number.isFinite(value) || value <= 0) throw new Error('report.northArrow.compassRose precisa de raios e tamanhos de fonte positivos.'); });
   ctx.save(); ctx.translate(x, y);
   // 16 vértices: cardeais (k múltiplo de 4) na ponta longa, colaterais (k par) na ponta curta, ímpares no vértice interno.
   ctx.beginPath();
@@ -148,11 +148,16 @@ function drawNorth(ctx, box, settings = {}) {
   }
   ctx.closePath(); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = haloColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
   const labels = [['N', 0, true], ['NE', 45, false], ['L', 90, true], ['SE', 135, false], ['S', 180, true], ['SO', 225, false], ['O', 270, true], ['NO', 315, false]];
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = haloColor; ctx.fillStyle = color;
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = haloColor; ctx.fillStyle = color;
   labels.forEach(([text, degrees, major]) => {
     const angle = (degrees * Math.PI) / 180;
-    const lx = Math.sin(angle) * labelRadius; const ly = -Math.cos(angle) * labelRadius;
+    const ux = Math.sin(angle); const uy = -Math.cos(angle);
+    const radius = major ? labelRadius : minorLabelRadius;
+    // Cada letra encosta na ponta da sua direção: o lado voltado para o centro fica na distância do raio, sem folga variável.
+    ctx.textAlign = Math.abs(ux) < .3 ? 'center' : ux > 0 ? 'left' : 'right';
+    ctx.textBaseline = Math.abs(uy) < .3 ? 'middle' : uy < 0 ? 'bottom' : 'top';
     ctx.font = `${major ? 700 : 600} ${major ? fontSize : minorFontSize}px Arial`;
+    const lx = ux * radius; const ly = uy * radius;
     ctx.strokeText(text, lx, ly); ctx.fillText(text, lx, ly);
   });
   ctx.restore();
