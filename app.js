@@ -2,7 +2,8 @@ import { parseDxf, parseGeoJson } from './src/dxf.js';
 import { boundsOfContours, buildRadiusContours, boundsOf, dedupeEntities, fitBoundsToAspect, flattenStringEntities, mergeBounds, paddedBounds, unionContourPolygons } from './src/geometry.js?v=1.20.27';
 import { decodeGeoTiff } from './src/geotiff.js';
 import { PROJECT_CRS } from './src/crs.js';
-import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint } from './src/render.js?v=1.20.37';
+import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint } from './src/render.js?v=1.20.38';
+import { interditadosSetupProblem, newInterditadoId, parseInterditadosPayload, serializeInterditadosPoints, validateInterditadosConfig } from './src/interditados.js?v=1.20.38';
 import { assignSpecificRadiusColors, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from './src/specific-radius.js?v=1.20.37';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.22';
 import { downloadReportPdf, safeFileName } from './src/pdf.js';
@@ -12,7 +13,7 @@ import { createPointPopover } from './src/point-popover.js?v=1.20.29';
 import { stringThumbnailSvg } from './src/string-thumbnail.js?v=1.20.28';
 import { convertHoleEntities, validateHoleStringConfig } from './src/holes.js?v=1.20.30';
 
-const state = { config: null, structureCatalog: null, publishedStructures: [], structures: [], isAdmin: false, structuresDirty: false, structuresSavePending: false, onlineCatalogStatus: 'unknown', onlineRevision: null, baseImage: null, baseImages: [], orthoLayers: [], logoImage: null, enaexLogo: null, firingIcon: null, cardIcon: null, strings: [], areas: [], firingPoints: [], blockingPoints: [], cardPoints: [], placementMode: null, pointPlacementSessionPoints: [], stringDrawing: null, pointGesture: null, lastRender: null, radiusContours: [], importedRadiusContours: { people: null, machine: null }, contourKey: '', boundsMode: 'auto', manualBounds: null, orthoOverrides: new Map(), savedOverrideIds: new Set(), radiusColorNoticeShown: false };
+const state = { config: null, structureCatalog: null, publishedStructures: [], structures: [], isAdmin: false, structuresDirty: false, structuresSavePending: false, onlineCatalogStatus: 'unknown', onlineRevision: null, baseImage: null, baseImages: [], orthoLayers: [], logoImage: null, enaexLogo: null, firingIcon: null, cardIcon: null, strings: [], areas: [], firingPoints: [], blockingPoints: [], cardPoints: [], interditadoPoints: [], interditadoIcon: null, interditadoLoaded: false, interditadoSaveRequested: false, interditadoSaveRun: null, placementMode: null, pointPlacementSessionPoints: [], stringDrawing: null, pointGesture: null, lastRender: null, radiusContours: [], importedRadiusContours: { people: null, machine: null }, contourKey: '', boundsMode: 'auto', manualBounds: null, orthoOverrides: new Map(), savedOverrideIds: new Set(), radiusColorNoticeShown: false };
 const DEFAULT_DATE = '2026-08-04';
 const DEFAULT_COMPANY = 'MVV / Gerência de Mina';
 const REPORT_PNG_EXPORT_SCALE = 3;
@@ -122,12 +123,12 @@ function radii() { return { people: readNumber('peopleRadius'), machine: readNum
 function reducedRadii() { return { people: $('peopleRadiusReduced').checked, machine: $('machineRadiusReduced').checked }; }
 function syncReducedRadius(kind) { const input = $(`${kind}RadiusReduced`); input.closest('.field').classList.toggle('is-reduced', input.checked); }
 function setReducedRadii(value = {}) { ['people', 'machine'].forEach((kind) => { $(`${kind}RadiusReduced`).checked = value?.[kind] === true; syncReducedRadius(kind); }); }
-function pointIconSizes() { const defaults = state.config?.defaultPreset?.pointIconSizes || {}; return { firing: Math.max(16, Math.min(120, readNumber('firingPointSize') || defaults.firing || 48)), blocking: Math.max(16, Math.min(120, readNumber('blockingPointSize') || defaults.blocking || 25)), card: Math.max(16, Math.min(120, readNumber('cardPointSize') || defaults.card || 30)) }; }
+function pointIconSizes() { const defaults = state.config?.defaultPreset?.pointIconSizes || {}; return { firing: Math.max(16, Math.min(120, readNumber('firingPointSize') || defaults.firing || 48)), blocking: Math.max(16, Math.min(120, readNumber('blockingPointSize') || defaults.blocking || 25)), card: Math.max(16, Math.min(120, readNumber('cardPointSize') || defaults.card || 30)), interdicted: Math.max(16, Math.min(120, readNumber('blockingPointSize') || defaults.blocking || 25)) }; }
 function areaNumberSize() { return Math.max(4, Math.min(48, readNumber('areaNumberSize') || state.config?.defaultPreset?.areaNumberSize || 10)); }
 function dateLabel() { const value = $('date').value; return value ? new Date(`${value}T12:00:00`).toLocaleDateString('pt-BR') : 'data não informada'; }
 function visibleItems(items) { return items.filter((item) => item.hidden !== true); }
 function stringEntities() { return flattenStringEntities(visibleItems(state.strings)); }
-function model() { return { meta: { company: $('company').value.trim(), blastNumber: $('blastNumber').value.trim(), date: $('date').value, time: $('time').value, location: $('location').value.trim(), observation: $('observation').value.trim(), dateLabel: dateLabel() }, baseImage: state.baseImage, baseImages: state.baseImages, logoImage: state.logoImage, firingIcon: state.firingIcon, cardIcon: state.cardIcon, pointIconSizes: pointIconSizes(), areaNumberSize: areaNumberSize(), structureBoundaryTolerance: Number(state.config.report.structureBoundaryTolerance || 0), strings: visibleItems(state.strings), stringDrawing: state.stringDrawing, areas: state.areas, structures: state.structures, structurePageMap: state.structureCatalog?.pageMap, firingPoints: visibleItems(state.firingPoints), blockingPoints: visibleItems(state.blockingPoints), cardPoints: visibleItems(state.cardPoints), pointCounts: { firing: state.firingPoints.length, blocking: state.blockingPoints.length, card: state.cardPoints.length }, radii: radii(), reducedRadii: reducedRadii(), radiusContours: state.radiusContours, boundsMode: state.boundsMode, manualBounds: state.manualBounds }; }
+function model() { return { meta: { company: $('company').value.trim(), blastNumber: $('blastNumber').value.trim(), date: $('date').value, time: $('time').value, location: $('location').value.trim(), observation: $('observation').value.trim(), dateLabel: dateLabel() }, baseImage: state.baseImage, baseImages: state.baseImages, logoImage: state.logoImage, firingIcon: state.firingIcon, cardIcon: state.cardIcon, pointIconSizes: pointIconSizes(), areaNumberSize: areaNumberSize(), structureBoundaryTolerance: Number(state.config.report.structureBoundaryTolerance || 0), strings: visibleItems(state.strings), stringDrawing: state.stringDrawing, areas: state.areas, structures: state.structures, structurePageMap: state.structureCatalog?.pageMap, firingPoints: visibleItems(state.firingPoints), blockingPoints: visibleItems(state.blockingPoints), cardPoints: visibleItems(state.cardPoints), interdictedPoints: visibleItems(state.interditadoPoints), interdictedIcon: state.interditadoIcon, pointCounts: { firing: state.firingPoints.length, blocking: state.blockingPoints.length, card: state.cardPoints.length, interdicted: state.interditadoPoints.length }, radii: radii(), reducedRadii: reducedRadii(), radiusContours: state.radiusContours, boundsMode: state.boundsMode, manualBounds: state.manualBounds }; }
 function projectFileData() { return { format: PROJECT_FILE_FORMAT, version: PROJECT_FILE_VERSION, exportedAt: new Date().toISOString(), meta: { company: $('company').value, blastNumber: $('blastNumber').value, date: $('date').value, time: $('time').value, location: $('location').value, observation: $('observation').value }, radii: radii(), reducedRadii: reducedRadii(), pointIconSizes: pointIconSizes(), areaNumberSize: areaNumberSize(), strings: state.strings, areas: state.areas, structures: state.structures.map(serializableStructure), firingPoints: state.firingPoints, blockingPoints: state.blockingPoints, cardPoints: state.cardPoints, boundsMode: state.boundsMode, manualBounds: state.manualBounds, importedRadiusContours: state.importedRadiusContours, baseLayers: [...new Set((state.baseImages || []).map((image) => image?.name).filter(Boolean))] }; }
 function downloadProjectFile() { const blob = new Blob([JSON.stringify(projectFileData(), null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `aviso-desmonte-projeto-${$('date').value || 'sem-data'}.json`; link.click(); URL.revokeObjectURL(url); $('projectFileState').textContent = 'Arquivo de projeto exportado com sucesso.'; notify('Arquivo de projeto exportado.'); }
 function downloadNoticeImage() { const source = $('noticeCanvas'); const link = document.createElement('a'); link.href = source.toDataURL('image/png'); link.download = `aviso-desmonte-tabela-${$('date').value || 'sem-data'}.png`; link.click(); notify('Tabela do aviso exportada como imagem PNG.'); }
@@ -188,6 +189,103 @@ function ensureStructureOverrideControls() { document.querySelectorAll('.structu
 function updateMetrics(renderResult) { $('geometryCount').textContent = allEntities().length; $('endpointCount').textContent = renderResult.endpointCount; $('scaleWarning').textContent = renderResult.extentSource === 'manual' ? 'limites informados' : renderResult.extentSource === 'geometria-e-raios' ? 'geometria + raios' : renderResult.extentSource === 'georreferenciado' ? 'GeoTIFF georreferenciada + raios' : 'extensão automática'; $('extentState').textContent = renderResult.extentSource === 'manual' ? 'Extensão manual ativa. Revise os quatro limites antes de emitir.' : renderResult.extentSource === 'georreferenciado' ? 'Extensão automática inclui a geometria dos raios sobre o ortomosaico georreferenciado.' : renderResult.extentSource === 'geometria-e-raios' ? 'Extensão automática inclui strings, áreas e os raios carregados.' : 'Extensão automática calculada a partir dos dados carregados.'; $('statusText').textContent = state.strings.length || state.areas.length ? 'Dados prontos para conferência' : 'Aguardando dados'; updateStatusBadges(); }
 function render() { if (!state.config) return; ensureStructureOverrideControls(); ensureContours(); paintRadiusSwatches(); const reportModel = model(); state.lastRender = drawReport($('reportCanvas'), reportModel, state.config); drawNoticeTable($('noticeCanvas'), reportModel, state.config); updateMetrics(state.lastRender); }
 
+// Interditados: pontos fixos lidos da planilha do Google Drive (backend/Interditados.gs). A planilha é a fonte da verdade:
+// cada inserção, remoção, movimento ou troca de nome regrava a lista inteira. Enquanto a leitura não tiver sido feita
+// com sucesso, a gravação fica bloqueada, para que uma lista vazia nunca substitua os dados da planilha.
+function interditadosConfig() { return state.config?.interditados || null; }
+function setInterditadosStatus(kind, message) { const element = $('interditadoSyncState'); if (!element) return; element.textContent = message; element.className = `save-state${kind === 'error' ? ' dirty' : ''}`; }
+function jsonpRequest(url, timeoutMs, callbackName) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const timeout = window.setTimeout(() => { cleanup(); reject(new Error('A planilha dos interditados não respondeu a tempo.')); }, timeoutMs);
+    const cleanup = () => { window.clearTimeout(timeout); delete window[callbackName]; script.remove(); };
+    window[callbackName] = (payload) => { cleanup(); resolve(payload); };
+    script.onerror = () => { cleanup(); reject(new Error('Não foi possível acessar a planilha dos interditados.')); };
+    script.src = url;
+    document.head.append(script);
+  });
+}
+function fetchInterditadosPayload() {
+  const config = interditadosConfig();
+  const problem = interditadosSetupProblem(config);
+  if (problem) return Promise.reject(new Error(problem));
+  const url = new URL(config.endpoint);
+  const callbackName = `__interditados_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  url.searchParams.set('action', 'getInterditados'); url.searchParams.set('callback', callbackName); url.searchParams.set('t', String(Date.now()));
+  return jsonpRequest(url.toString(), config.timeoutMs, callbackName);
+}
+async function loadInterditadosFromSheet() {
+  const config = interditadosConfig();
+  const problem = interditadosSetupProblem(config);
+  if (problem) { state.interditadoLoaded = false; setInterditadosStatus('error', problem); return false; }
+  setInterditadosStatus('loading', 'Lendo interditados da planilha…');
+  try {
+    const parsed = parseInterditadosPayload(await fetchInterditadosPayload(), { maxLabelLength: state.config.validation.maxLabelLength, maxPoints: config.maxPoints });
+    state.interditadoPoints = parsed.points;
+    state.interditadoLoaded = true;
+    setInterditadosStatus('saved', `${parsed.points.length} interditado(s) lidos da planilha`);
+    renderPointList(); render();
+    return true;
+  } catch (error) {
+    state.interditadoLoaded = false;
+    setInterditadosStatus('error', `Interditados não carregados: ${error.message}`);
+    notify(`Interditados não carregados: ${error.message}`, 'error');
+    return false;
+  }
+}
+async function reloadInterditados() {
+  if (state.interditadoSaveRun) { notify('Aguarde a gravação em andamento terminar antes de recarregar.', 'error'); return; }
+  if (state.placementMode === 'interdicted' || state.placementMode?.kind === 'interdicted') { state.placementMode = null; state.pointPlacementSessionPoints = []; $('reportCanvas').classList.remove('placing-point'); renderPointPlacementControls(); }
+  closePointPopover();
+  if (await loadInterditadosFromSheet()) notify('Interditados recarregados da planilha.');
+}
+// Pedidos de gravação se juntam: enquanto uma gravação roda, as alterações seguintes entram na próxima rodada com a lista atual.
+function saveInterditados() {
+  if (!state.interditadoLoaded) { setInterditadosStatus('error', 'Gravação bloqueada: a planilha ainda não foi lida.'); notify('Os interditados ainda não foram lidos da planilha. A gravação foi bloqueada para não sobrescrever os dados.', 'error'); return Promise.resolve(); }
+  state.interditadoSaveRequested = true;
+  if (!state.interditadoSaveRun) state.interditadoSaveRun = runInterditadosSaves();
+  return state.interditadoSaveRun;
+}
+async function runInterditadosSaves() {
+  try { while (state.interditadoSaveRequested) { state.interditadoSaveRequested = false; await publishInterditados(); } }
+  finally { state.interditadoSaveRun = null; }
+}
+// Confirma a gravação quando a planilha devolve o mesmo saveId enviado (o formulário POST não devolve a resposta à página).
+async function publishInterditados() {
+  const config = interditadosConfig();
+  try {
+    const problem = interditadosSetupProblem(config);
+    if (problem) throw new Error(problem);
+    const points = serializeInterditadosPoints(state.interditadoPoints, { maxLabelLength: state.config.validation.maxLabelLength, maxPoints: config.maxPoints });
+    const saveId = newInterditadoId();
+    setInterditadosStatus('saving', 'Salvando na planilha…');
+    const iframe = document.createElement('iframe'); iframe.name = `interditadosSave_${saveId}`; iframe.hidden = true;
+    const form = document.createElement('form'); form.method = 'POST'; form.action = config.endpoint; form.target = iframe.name; form.hidden = true;
+    const field = document.createElement('input'); field.name = 'payload'; field.value = JSON.stringify({ action: 'saveInterditados', token: config.writeToken, saveId, points }); form.append(field);
+    document.body.append(iframe, form);
+    try {
+      form.submit();
+      const deadline = Date.now() + config.timeoutMs * 3;
+      let lastError = null;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 900));
+        try {
+          const latest = await fetchInterditadosPayload();
+          if (latest?.ok && latest.lastSaveId === saveId) {
+            const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            setInterditadosStatus('saved', `Salvo na planilha às ${time} · ${points.length} interditado(s)`);
+            return;
+          }
+          lastError = new Error(latest?.error || 'a planilha ainda não confirmou a gravação');
+        } catch (error) { lastError = error; }
+      }
+      throw new Error(lastError?.message || 'a planilha não confirmou a gravação');
+    } finally { iframe.remove(); form.remove(); }
+  } catch (error) {
+    setInterditadosStatus('error', `Não confirmado na planilha: ${error.message}. Use Recarregar da planilha para ver o que está salvo.`);
+    notify(`Interditados não gravados: ${error.message}`, 'error');
+  }
+}
 function loadImageBlob(blob) { return new Promise((resolve, reject) => { const image = new Image(); image.onload = () => { URL.revokeObjectURL(image.src); resolve(image); }; image.onerror = () => reject(new Error('Não foi possível ler a imagem selecionada.')); image.src = URL.createObjectURL(blob); }); }
 function loadTransparentIcon(blob) { return loadImageBlob(blob).then((image) => { const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth || image.width; canvas.height = image.naturalHeight || image.height; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0); const pixels = context.getImageData(0, 0, canvas.width, canvas.height); const { data, width, height } = pixels; const visited = new Uint8Array(width * height); const queue = []; const isWhite = (offset) => data[offset] > 248 && data[offset + 1] > 248 && data[offset + 2] > 248; const enqueue = (x, y) => { if (x < 0 || y < 0 || x >= width || y >= height) return; const index = y * width + x; if (visited[index]) return; visited[index] = 1; const offset = index * 4; if (isWhite(offset)) queue.push(index); }; for (let x = 0; x < width; x += 1) { enqueue(x, 0); enqueue(x, height - 1); } for (let y = 1; y < height - 1; y += 1) { enqueue(0, y); enqueue(width - 1, y); } for (let cursor = 0; cursor < queue.length; cursor += 1) { const index = queue[cursor]; data[index * 4 + 3] = 0; const x = index % width; const y = Math.floor(index / width); enqueue(x - 1, y); enqueue(x + 1, y); enqueue(x, y - 1); enqueue(x, y + 1); } context.putImageData(pixels, 0, 0); return canvas; }); }
 async function handleBackground(file) { const extension = file.name.toLowerCase().split('.').pop(); const image = ['tif', 'tiff'].includes(extension) ? await decodeGeoTiff(file) : { image: await loadImageBlob(file), bounds: null, name: file.name }; state.baseImages = [...(state.baseImages || []), image]; state.orthoLayers = [...(state.orthoLayers || []), image]; state.baseImage = image; $('backgroundState').textContent = `${state.baseImages.length} imagem(ns) em camadas${image.bounds ? ' · GeoTIFF georreferenciada.' : '.'}`; render(); }
@@ -290,12 +388,14 @@ function visibilityIcon(hidden) {
   return svg;
 }
 function visibilityButton(item, label, onToggle) { const button = document.createElement('button'); button.type = 'button'; button.className = 'visibility-button'; button.append(visibilityIcon(item.hidden === true)); button.setAttribute('aria-label', `${item.hidden ? 'Mostrar' : 'Ocultar'} ${label} no croqui`); button.setAttribute('aria-pressed', String(item.hidden !== true)); button.title = `${item.hidden ? 'Mostrar' : 'Ocultar'} ${label} no croqui`; button.addEventListener('click', () => { item.hidden = item.hidden !== true; onToggle(); }); return button; }
-function pointCollection(kind) { return kind === 'firing' ? state.firingPoints : kind === 'blocking' ? state.blockingPoints : state.cardPoints; }
-function pointTitle(kind) { return ({ firing: 'Ponto de disparo', blocking: 'Ponto de bloqueio', card: 'Entrega de cartões' })[kind] || 'Ponto operacional'; }
+const PLACEABLE_POINT_KINDS = ['firing', 'blocking', 'card', 'interdicted'];
+function pointCollection(kind) { return kind === 'firing' ? state.firingPoints : kind === 'blocking' ? state.blockingPoints : kind === 'interdicted' ? state.interditadoPoints : state.cardPoints; }
+function pointTitle(kind) { return ({ firing: 'Ponto de disparo', blocking: 'Ponto de bloqueio', card: 'Entrega de cartões', interdicted: 'Interditado' })[kind] || 'Ponto operacional'; }
+function pointImage(kind) { return kind === 'firing' ? state.firingIcon : kind === 'card' ? state.cardIcon : kind === 'interdicted' ? state.interditadoIcon : null; }
 function renderPointPlacementControls() {
   const toolbar = $('pointPlacementToolbar');
   if (!toolbar) return;
-  const activeKind = ['firing', 'blocking', 'card'].includes(state.placementMode) ? state.placementMode : null;
+  const activeKind = PLACEABLE_POINT_KINDS.includes(state.placementMode) ? state.placementMode : null;
   toolbar.classList.toggle('has-active', Boolean(activeKind));
   document.querySelectorAll('[data-point-type]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.pointType === activeKind)));
   $('finishPointPlacementButton').hidden = !activeKind;
@@ -318,7 +418,7 @@ function renderPointPlacementControls() {
   }
 }
 function finishPointPlacement() {
-  if (!['firing', 'blocking', 'card'].includes(state.placementMode)) return;
+  if (!PLACEABLE_POINT_KINDS.includes(state.placementMode)) return;
   const kind = state.placementMode;
   const added = state.pointPlacementSessionPoints.filter((point) => pointCollection(kind).includes(point)).length;
   const returnFocus = document.activeElement === $('finishPointPlacementButton');
@@ -340,24 +440,26 @@ function cancelStringDrawing(showToast = true) { const hadDrawing = Boolean(stat
 function finishStringDrawing() { const drawing = state.stringDrawing; if (!drawing) return; const points = drawing.points.filter((point, index, list) => index === 0 || Math.hypot(point.x - list[index - 1].x, point.y - list[index - 1].y) > 0.01); if (points.length < 2) { notify('Adicione pelo menos dois vértices para concluir a string.', 'error'); return; } const label = $('drawStringName').value.trim() || 'PP000000'; const blastType = $('drawStringType').value || 'production'; state.strings.push({ id: `drawn-string-${Date.now()}-${Math.random()}`, name: label, label, blastType, sourceType: 'site', unsupported: [], entities: [{ type: 'polyline', points: points.map((point) => ({ ...point })), closed: false, layer: 'SITE' }] }); state.contourKey = ''; cancelStringDrawing(false); renderStringList(); render(); notify(`String ${label} criada no croqui.`); }
 function renderPointList() {
   const container = $('pointList'); if (!container) return; container.innerHTML = ''; renderPointPlacementControls();
-  const groups = [['firing', 'Ponto de disparo', state.firingPoints], ['blocking', 'Ponto de bloqueio', state.blockingPoints], ['card', 'Entrega de cartões', state.cardPoints]];
+  const groups = [['firing', 'Ponto de disparo', state.firingPoints], ['blocking', 'Ponto de bloqueio', state.blockingPoints], ['card', 'Entrega de cartões', state.cardPoints], ['interdicted', 'Interditado', state.interditadoPoints]];
   const total = groups.reduce((sum, [, , points]) => sum + points.length, 0);
   if (!total) { container.innerHTML = '<div class="empty-state">Nenhum ponto marcado no croqui.</div>'; return; }
   groups.forEach(([kind, title, points]) => points.forEach((point, index) => {
     const row = document.createElement('div'); row.className = `point-item${point.hidden ? ' is-hidden' : ''}`;
     const swatch = pointIconElement(kind, point);
     const copy = document.createElement('div'); copy.className = 'point-item-copy';
-    const name = document.createElement('input'); name.className = 'point-name-input'; name.type = 'text'; name.value = point.label || `${title} ${index + 1}`; name.maxLength = state.config.validation.maxLabelLength; name.setAttribute('aria-label', `Nome de ${title.toLowerCase()} ${index + 1}`); name.addEventListener('input', () => { point.label = name.value; render(); });
+    const name = document.createElement('input'); name.className = 'point-name-input'; name.type = 'text'; name.value = point.label || `${title} ${index + 1}`; name.maxLength = state.config.validation.maxLabelLength; name.setAttribute('aria-label', `Nome de ${title.toLowerCase()} ${index + 1}`); name.addEventListener('input', () => { point.label = name.value; render(); }); if (kind === 'interdicted') name.addEventListener('change', () => { void saveInterditados(); });
     const x = Number.isFinite(Number(point.x)) ? Number(point.x).toFixed(2) : '—'; const y = Number.isFinite(Number(point.y)) ? Number(point.y).toFixed(2) : '—';
     const meta = document.createElement('small'); meta.textContent = `${title} · X ${x} · Y ${y}`;
     const move = document.createElement('button'); move.type = 'button'; move.className = 'edit-button'; move.textContent = 'Mover'; move.title = `Mover ${title} ${index + 1} no croqui`; move.disabled = point.hidden === true; move.addEventListener('click', () => activatePlacement({ type: 'point', kind, point }));
     copy.append(name, meta); const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-button'; remove.textContent = '×'; remove.title = `Remover ${title} ${index + 1}`;
-    remove.addEventListener('click', () => { const target = pointCollection(kind); target.splice(target.indexOf(point), 1); renderPointList(); render(); });
+    remove.addEventListener('click', () => { const target = pointCollection(kind); target.splice(target.indexOf(point), 1); renderPointList(); render(); if (kind === 'interdicted') void saveInterditados(); });
     const visibility = visibilityButton(point, `${title.toLowerCase()} ${index + 1}`, () => { if (point.hidden && state.placementMode?.point === point) { state.placementMode = null; $('reportCanvas').classList.remove('placing-point'); } renderPointList(); render(); }); row.append(swatch, copy, move, visibility, remove); container.append(row);
   }));
 }
 function activatePlacement(type) {
   if (!state.lastRender?.bounds) { notify('Carregue um ortomosaico ou uma geometria antes de marcar pontos.', 'error'); return; }
+  const placementKind = typeof type === 'object' ? type.kind : type;
+  if (placementKind === 'interdicted' && !state.interditadoLoaded) { notify('Os interditados ainda não foram lidos da planilha. Use Recarregar da planilha antes de inserir ou mover.', 'error'); return; }
   state.stringDrawing = null;
   updateStringDrawingControls();
   state.placementMode = type;
@@ -380,7 +482,7 @@ function canvasPixelPoint(event) { const result = state.lastRender; const canvas
 function mapPixelTransform() { const result = state.lastRender; if (!result?.bounds || !result.map) return null; const bounds = result.bounds; const map = result.map; const worldWidth = Math.max(bounds.maxX - bounds.minX, 1); const worldHeight = Math.max(bounds.maxY - bounds.minY, 1); const scale = Math.min(map.width / worldWidth, map.height / worldHeight); return { scale, offsetX: map.x + (map.width - worldWidth * scale) / 2, offsetY: map.y + (map.height - worldHeight * scale) / 2, bounds, map }; }
 function canvasToGeo(event) { const pixel = canvasPixelPoint(event); const transform = mapPixelTransform(); if (!pixel || !transform) return null; if (pixel.x < transform.map.x || pixel.x > transform.map.x + transform.map.width || pixel.y < transform.map.y || pixel.y > transform.map.y + transform.map.height) return null; return { x: transform.bounds.minX + (pixel.x - transform.offsetX) / transform.scale, y: transform.bounds.maxY - (pixel.y - transform.offsetY) / transform.scale }; }
 function geoToCanvas(point) { const result = state.lastRender; if (!result?.bounds || !result.map || !point) return null; return geoToCanvasPosition(result, point); }
-function nearestOperationalPoint(event) { const pixel = canvasPixelPoint(event); if (!pixel) return null; const outputScale = Math.max(1, Number(state.config?.report?.outputScale) || 1); const candidates = [['firing', state.firingPoints], ['blocking', state.blockingPoints], ['card', state.cardPoints]].flatMap(([kind, points]) => points.map((point, index) => ({ kind, point, index, position: geoToCanvas(point) })).filter(({ point }) => point.hidden !== true)).filter((candidate) => candidate.position); const sizes = pointIconSizes(); return candidates.map((candidate) => ({ ...candidate, distance: Math.hypot(candidate.position.x - pixel.x, candidate.position.y - pixel.y), threshold: Math.max(18, (Number(sizes[candidate.kind]) || 30) * outputScale / 2 + 10) })).filter((candidate) => candidate.distance <= candidate.threshold).sort((left, right) => left.distance - right.distance)[0] || null; }
+function nearestOperationalPoint(event) { const pixel = canvasPixelPoint(event); if (!pixel) return null; const outputScale = Math.max(1, Number(state.config?.report?.outputScale) || 1); const candidates = [['firing', state.firingPoints], ['blocking', state.blockingPoints], ['card', state.cardPoints], ['interdicted', state.interditadoPoints]].flatMap(([kind, points]) => points.map((point, index) => ({ kind, point, index, position: geoToCanvas(point) })).filter(({ point }) => point.hidden !== true)).filter((candidate) => candidate.position); const sizes = pointIconSizes(); return candidates.map((candidate) => ({ ...candidate, distance: Math.hypot(candidate.position.x - pixel.x, candidate.position.y - pixel.y), threshold: Math.max(18, (Number(sizes[candidate.kind]) || 30) * outputScale / 2 + 10) })).filter((candidate) => candidate.distance <= candidate.threshold).sort((left, right) => left.distance - right.distance)[0] || null; }
 // Cor do ponto de bloqueio escolhida pelo fundo que o ícone cobre. O fundo é o
 // croqui sem pontos de bloqueio, medido na área do próprio ícone.
 let pointPopover = null;
@@ -395,7 +497,7 @@ function paintPointIcon(element, kind, point) {
   canvas.style.width = `${POINT_ICON_CSS_PX}px`; canvas.style.height = `${POINT_ICON_CSS_PX}px`;
   const ctx = canvas.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   const center = POINT_ICON_CSS_PX / 2;
-  if (kind !== 'blocking' || point.color) drawPointIcon(ctx, kind, point, center, center, POINT_ICON_DRAW_PX, { image: kind === 'firing' ? state.firingIcon : kind === 'card' ? state.cardIcon : null, blockingIcon: state.config.report.blockingIcon, colors: state.config.report.colors });
+  if (kind !== 'blocking' || point.color) drawPointIcon(ctx, kind, point, center, center, POINT_ICON_DRAW_PX, { image: pointImage(kind), blockingIcon: state.config.report.blockingIcon, colors: state.config.report.colors });
   element.replaceChildren(canvas);
 }
 function pointIconElement(kind, point) { const element = document.createElement('span'); element.className = `point-icon ${kind}`; element.setAttribute('aria-hidden', 'true'); paintPointIcon(element, kind, point); return element; }
@@ -441,11 +543,12 @@ function deletePointFromMap({ kind, point }) {
   collection.splice(index, 1);
   state.pointPlacementSessionPoints = state.pointPlacementSessionPoints.filter((item) => item !== point);
   if (state.placementMode?.point === point) { state.placementMode = null; $('reportCanvas').classList.remove('placing-point'); }
-  renderPointList(); render(); notify(`${pointTitle(kind)} excluído do croqui.`);
+  renderPointList(); render(); if (kind === 'interdicted') void saveInterditados(); notify(`${pointTitle(kind)} excluído do croqui.`);
 }
 // Soltar um arraste segue o fluxo do Mover: revalida a cor do bloqueio e atualiza a lista e o croqui.
 function commitPointMove({ kind, point }) {
   cancelScheduledCanvasRender();
+  if (kind === 'interdicted') void saveInterditados();
   const contrast = kind === 'blocking' ? refreshBlockingColor(point) : null;
   renderPointList(); render();
   if (contrast && !contrast.adequate) notify(LOW_CONTRAST_MESSAGE, 'error'); else notify(`${pointTitle(kind)} reposicionado no croqui.`);
@@ -524,6 +627,7 @@ function handleCanvasClick(event) {
   if (typeof placement === 'object' && placement.type === 'point') {
     placement.point.x = point.x;
     placement.point.y = point.y;
+    if (placement.kind === 'interdicted') void saveInterditados();
     const contrast = placement.kind === 'blocking' ? refreshBlockingColor(placement.point) : null;
     state.placementMode = null;
     $('reportCanvas').classList.remove('placing-point');
@@ -534,14 +638,15 @@ function handleCanvasClick(event) {
     return;
   }
   const type = placement;
-  if (!['firing', 'blocking', 'card'].includes(type)) return;
+  if (!PLACEABLE_POINT_KINDS.includes(type)) return;
   const collection = pointCollection(type);
   const title = pointTitle(type);
   let number = collection.length + 1;
   const existingNames = new Set(collection.map((item) => item.label));
   while (existingNames.has(`${title} ${number}`)) number += 1;
-  const record = { ...point, label: `${title} ${number}` }; const contrast = type === 'blocking' ? refreshBlockingColor(record) : null;
+  const record = { ...point, label: `${title} ${number}`, ...(type === 'interdicted' ? { id: newInterditadoId() } : {}) }; const contrast = type === 'blocking' ? refreshBlockingColor(record) : null;
   collection.push(record);
+  if (type === 'interdicted') void saveInterditados();
   if (type === 'firing') assignFiringPointIdentity(collection);
   state.pointPlacementSessionPoints.push(record);
   renderPointList();
@@ -624,8 +729,10 @@ function wire() {
   $('addFiringPointButton').addEventListener('click', () => togglePointPlacement('firing'));
   $('addBlockingPointButton').addEventListener('click', () => togglePointPlacement('blocking'));
   $('addCardPointButton').addEventListener('click', () => togglePointPlacement('card'));
+  $('addInterdictedPointButton').addEventListener('click', () => togglePointPlacement('interdicted'));
+  $('interditadoReloadButton').addEventListener('click', () => { void reloadInterditados(); });
   $('finishPointPlacementButton').addEventListener('click', finishPointPlacement);
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && ['firing', 'blocking', 'card'].includes(state.placementMode)) finishPointPlacement(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && PLACEABLE_POINT_KINDS.includes(state.placementMode)) finishPointPlacement(); });
   $('previewStage').addEventListener('scroll', closePointPopover);
   window.addEventListener('resize', closePointPopover);
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') cancelPointGesture(); });
@@ -647,5 +754,5 @@ function wire() {
   $('importProjectFile').addEventListener('change', async (event) => { await importProjectFile(event.target.files[0]); event.target.value = ''; });
 }
 
-async function start() { try { setLoadingProgress(8, 'Carregando a configuração do projeto…'); const response = await fetch('./config.json', { cache: 'no-store' }); if (!response.ok) throw new Error('Não foi possível carregar a configuração do projeto.'); state.config = await response.json(); validateBlockingPointConfig(state.config.report); validateHoleStringConfig(state.config.holeStrings); validateSpecificRadiusConfig(state.config.report.specificRadiusColors, { people: state.config.report.colors.cyan, machine: state.config.report.colors.greenLight }); setLoadingProgress(18, 'Carregando recursos visuais…'); try { state.logoImage = await loadImageBlob(await fetch('assets/mvv-logo.png').then((asset) => asset.blob())); } catch { state.logoImage = null; } try { state.enaexLogo = await loadImageBlob(await fetch('assets/enaex-logo-white.png').then((asset) => asset.blob())); } catch { state.enaexLogo = null; } try { state.firingIcon = await loadTransparentIcon(await fetch('assets/ponto-disparo.png').then((asset) => asset.blob())); } catch { state.firingIcon = null; } try { state.cardIcon = await loadImageBlob(await fetch('assets/cartao-bloqueio.png').then((asset) => asset.blob())); } catch { state.cardIcon = null; } try { state.savedOverrideIds = new Set((await listOrthoOverrides()).map((item) => item.id)); } catch { state.savedOverrideIds = new Set(); } $('appName').textContent = state.config.app.name; $('appVersion').textContent = `v${state.config.app.version}`; updateReportPngButton(); populateOrthoCatalog(); wire(); renderStringList(); renderAreaList(); renderPointList(); render(); await applyDefaultPreset(); setAdminSession(sessionStorage.getItem('aviso-desmonte-admin') === '1'); if (!state.isAdmin) $('loginUsername').focus(); finishLoading(); } catch (error) { $('statusText').textContent = 'Erro de configuração'; notify(error.message, 'error'); const message = $('loadingMessage'); if (message) message.textContent = `Não foi possível iniciar: ${error.message}`; const gate = $('loadingGate'); if (gate) gate.classList.add('loading-error'); } }
+async function start() { try { setLoadingProgress(8, 'Carregando a configuração do projeto…'); const response = await fetch('./config.json', { cache: 'no-store' }); if (!response.ok) throw new Error('Não foi possível carregar a configuração do projeto.'); state.config = await response.json(); validateBlockingPointConfig(state.config.report); validateHoleStringConfig(state.config.holeStrings); validateSpecificRadiusConfig(state.config.report.specificRadiusColors, { people: state.config.report.colors.cyan, machine: state.config.report.colors.greenLight }); setLoadingProgress(18, 'Carregando recursos visuais…'); try { state.logoImage = await loadImageBlob(await fetch('assets/mvv-logo.png').then((asset) => asset.blob())); } catch { state.logoImage = null; } try { state.enaexLogo = await loadImageBlob(await fetch('assets/enaex-logo-white.png').then((asset) => asset.blob())); } catch { state.enaexLogo = null; } try { state.firingIcon = await loadTransparentIcon(await fetch('assets/ponto-disparo.png').then((asset) => asset.blob())); } catch { state.firingIcon = null; } try { state.cardIcon = await loadImageBlob(await fetch('assets/cartao-bloqueio.png').then((asset) => asset.blob())); } catch { state.cardIcon = null; } try { validateInterditadosConfig(state.config.interditados); state.interditadoIcon = await loadImageBlob(await fetch(state.config.interditados.icon).then((asset) => { if (!asset.ok) throw new Error('arquivo não encontrado'); return asset.blob(); })); } catch (error) { state.interditadoIcon = null; notify(`Ícone do interditado não carregado: ${error.message}`, 'error'); } try { state.savedOverrideIds = new Set((await listOrthoOverrides()).map((item) => item.id)); } catch { state.savedOverrideIds = new Set(); } $('appName').textContent = state.config.app.name; $('appVersion').textContent = `v${state.config.app.version}`; updateReportPngButton(); populateOrthoCatalog(); wire(); renderStringList(); renderAreaList(); renderPointList(); render(); await applyDefaultPreset(); await loadInterditadosFromSheet(); setAdminSession(sessionStorage.getItem('aviso-desmonte-admin') === '1'); if (!state.isAdmin) $('loginUsername').focus(); finishLoading(); } catch (error) { $('statusText').textContent = 'Erro de configuração'; notify(error.message, 'error'); const message = $('loadingMessage'); if (message) message.textContent = `Não foi possível iniciar: ${error.message}`; const gate = $('loadingGate'); if (gate) gate.classList.add('loading-error'); } }
 start();

@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.37"
+    "version": "1.20.38"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -20,6 +20,14 @@
       "dxf": "ESTRUTURAS PROXIMAS/ID - PONTOS.dxf",
       "catalog": "data/structures.json"
     }
+  },
+  "interditados": {
+    "enabled": true,
+    "endpoint": "",
+    "writeToken": "interditados-enx-7f3a9c1e5b2d",
+    "icon": "assets/interditado.png",
+    "timeoutMs": 10000,
+    "maxPoints": 500
   },
   "onlineCatalog": {
     "enabled": true,
@@ -92,6 +100,7 @@
       "blockingPointDefaultLabel": "PONTOS DE BLOQUEIO",
       "firingPointDefaultLabel": "PONTO DE DISPARO (PDE NORTE)",
       "cardPointLabel": "ENTREGA DE CARTÕES DE BLOQUEIO",
+      "interdictedDefaultLabel": "INTERDITADO",
       "firingPointStructureTags": [
         { "match": "OXIDADO", "tag": "PDO" },
         { "match": "ESTERIL", "tag": "PDE NORTE" }

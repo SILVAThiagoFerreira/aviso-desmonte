@@ -18,6 +18,8 @@
 !/src/**
 !/tests/
 !/tests/**
+!/backend/
+!/backend/**
 !/data/
 !/data/**
 !/assets/

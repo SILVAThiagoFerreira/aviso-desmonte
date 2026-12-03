@@ -75,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.37');
+assert.equal(appConfig.app.version, '1.20.38');
 // Zoom de visualização: configuração, validação e cálculos puros. Não pode alterar o canvas exportado.
 const previewZoom = appConfig.previewZoom;
 validatePreviewZoomConfig(previewZoom);
@@ -430,7 +430,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.37/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.38/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -472,7 +472,7 @@ drawPointIcon(cardRecorder, 'card', {}, 14, 14, 28, { image: null, colors: appCo
 assert.ok(cardRecorder.calls.includes('strokeRect'), 'sem imagem, o cartão usa o mesmo contorno de reserva do croqui');
 assert.match(renderSource, /drawPointIcon\(ctx, kind, point, transform\.x\(point\), transform\.y\(point\), size, \{ image, colors \}\)/, 'os pontos de disparo e de cartões do croqui precisam usar a função compartilhada');
 assert.match(renderSource, /drawPointIcon\(ctx, 'blocking', point, transform\.x\(point\), transform\.y\(point\), size, \{ blockingIcon: icon \}\)/, 'os pontos de bloqueio do croqui precisam usar a função compartilhada');
-assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.37'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
+assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.38'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
 assert.match(appSource, /function paintPointIcon\(element, kind, point\) \{[\s\S]*drawPointIcon\(ctx, kind, point, center, center/, 'a lista de pontos precisa desenhar o ícone real do croqui');
 assert.doesNotMatch(appSource, /point-swatch/, 'o marcador genérico da lista de pontos foi substituído pelo ícone real');
 assert.match(appSource, /function structureThumbColor\(structure\) \{[\s\S]{0,120}colors\.red : colors\.blue/, 'a miniatura da estrutura usa o vermelho de EVACUAR e o azul de LIBERADO do croqui');
@@ -909,4 +909,42 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(renderSource, /color: isPeople \? colors\.cyan : colors\.greenLight, dashed: true/, 'a legenda do específico é tracejada na cor geral');
 }
 
+// Interditados (v1.20.38): regras puras da planilha, configuração, desenho com a imagem e fiação no app.
+{
+  const { parseInterditadosPayload, serializeInterditadosPoints, validateInterditadosConfig, interditadosSetupProblem, interditadoLabel, newInterditadoId } = await import('../src/interditados.js');
+  const sample = { enabled: true, endpoint: 'https://script.google.com/macros/s/x/exec', writeToken: 't', icon: 'assets/interditado.png', timeoutMs: 10000, maxPoints: 500 };
+  assert.equal(validateInterditadosConfig(appConfig.interditados).icon, 'assets/interditado.png', 'o bloco interditados do config.json precisa ser válido');
+  assert.throws(() => validateInterditadosConfig({ ...sample, enabled: 'sim' }), /enabled/);
+  assert.throws(() => validateInterditadosConfig({ ...sample, endpoint: 'http://insegura' }), /https/);
+  assert.throws(() => validateInterditadosConfig({ ...sample, maxPoints: 0 }), /maxPoints/);
+  assert.match(interditadosSetupProblem({ ...sample, endpoint: '' }), /não configurada/, 'sem endpoint o app avisa, não grava');
+  assert.equal(interditadosSetupProblem(sample), null);
+  const parsed = parseInterditadosPayload({ ok: true, lastSaveId: 'abc', savedAt: '2026-12-03T00:00:00Z', points: [{ id: 'a', label: 'Interditado 1', x: 500000.5, y: 7000000.25 }] }, { maxLabelLength: 70 });
+  assert.equal(parsed.points.length, 1);
+  assert.equal(parsed.lastSaveId, 'abc', 'o saveId precisa voltar para confirmar a gravação');
+  assert.throws(() => parseInterditadosPayload({ ok: false, error: 'Token inválido.' }), /Token inválido/, 'erro da planilha precisa aparecer, não ser ignorado');
+  assert.throws(() => parseInterditadosPayload({ ok: true, points: [{ id: 'a', label: 'X', x: 'abc', y: 1 }] }), /Linha 2.*x e y/, 'coordenada inválida precisa indicar a linha');
+  assert.throws(() => parseInterditadosPayload({ ok: true, points: [{ id: 'a', label: 'X', x: 1, y: 1 }, { id: 'a', label: 'Y', x: 2, y: 2 }] }), /id repetido/, 'id repetido não pode passar');
+  assert.throws(() => parseInterditadosPayload({ ok: true, points: [{ id: 'a', label: '', x: 1, y: 1 }] }), /nome ausente/);
+  assert.throws(() => serializeInterditadosPoints([{ id: 'a', label: '  ', x: 1, y: 1 }]), /sem nome/, 'nome vazio não pode ser gravado');
+  assert.deepEqual(serializeInterditadosPoints([{ id: 'a', label: ' Portaria ', x: 1, y: 2, color: '#fff' }]), [{ id: 'a', label: 'Portaria', x: 1, y: 2 }], 'só id, nome, x e y são gravados');
+  assert.equal(interditadoLabel('Interditado', 3), 'Interditado 3');
+  assert.notEqual(newInterditadoId(), newInterditadoId(), 'ids de pontos precisam ser distintos');
+  // Gravação só com leitura concluída: a lista vazia não pode sobrescrever a planilha.
+  assert.match(appSource, /if \(!state\.interditadoLoaded\) \{ setInterditadosStatus\('error', 'Gravação bloqueada/, 'gravação precisa estar bloqueada antes da leitura');
+  assert.match(appSource, /function publishInterditados\(\)/, 'a gravação precisa confirmar pelo saveId');
+  assert.match(appSource, /latest\.lastSaveId === saveId/, 'a confirmação precisa comparar o saveId devolvido pela planilha');
+  // Mesmo ícone e tamanho do bloqueio; a imagem entra no croqui, no PDF (mesmo canvas) e na legenda.
+  assert.match(renderSource, /kind === 'interdicted'/, 'o desenho precisa tratar o tipo interditado');
+  assert.match(renderSource, /model\.interdictedPoints \|\| \[\]\)\.forEach\(\(point\) => drawPointMarker\(ctx, point, transform, model\.interdictedIcon/, 'os interditados precisam ser desenhados no croqui');
+  assert.match(appSource, /interdicted: Math\.max\(16, Math\.min\(120, readNumber\('blockingPointSize'\)/, 'o tamanho do interditado precisa seguir o do bloqueio');
+  assert.match(appSource, /kind === 'interdicted' \? state\.interditadoIcon/, 'o ícone da lista precisa ser o mesmo do croqui');
+  assert.ok(await fs.stat(new URL('../assets/interditado.png', import.meta.url)).then((stat) => stat.size > 0), 'o ícone do interditado precisa existir');
+  assert.match(appHtml, /id="addInterdictedPointButton"/, 'o botão Interditado precisa estar na barra de inserção');
+  assert.match(appHtml, /id="interditadoReloadButton"/, 'o botão de recarregar da planilha precisa existir');
+  const interditadosGs = await fs.readFile(new URL('../backend/Interditados.gs', import.meta.url), 'utf8');
+  assert.match(interditadosGs, /saveInterditados/, 'o backend precisa aceitar a ação de gravação usada pelo app');
+  assert.match(interditadosGs, /getInterditados/, 'o backend precisa responder a leitura usada pelo app');
+  assert.match(interditadosGs, /Linha \$\{line\}/, 'o backend precisa informar a linha ao encontrar dado inválido');
+}
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);
