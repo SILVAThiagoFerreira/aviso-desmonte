@@ -75,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.44');
+assert.equal(appConfig.app.version, '1.20.45');
 assert.match(renderSource, /rows\.push\(\{ icon: 'rompad', label: model\.rompad\.legendLabel \}\)/, 'a legenda precisa mostrar a linha do ROMPAD liberado ou bloqueado');
 assert.deepEqual(Object.keys(appConfig.rompad.legendLabels).sort(), ['bloqueado', 'liberado'], 'a legenda do ROMPAD precisa ter rótulos para liberado e bloqueado');
 // Projeto padrão (v1.20.42): carregado ao abrir a página pelo mesmo caminho da importação de arquivo de projeto.
@@ -194,7 +194,7 @@ assert.match(appHtml, /id="finishPointPlacementButton"/);
 assert.match(appHtml, /aria-live="polite"/);
 assert.match(appHtml, /id="pointPlacementToolbar"[\s\S]*?id="reportCanvas"/);
 assert.match(stylesSource, /\.point-placement-toolbar \{[^}]*width: min\(100%, 1200px\)/);
-assert.match(stylesSource, /\.point-actions \{[^}]*flex: 0 1 492px/);
+assert.match(stylesSource, /\.point-actions \{[^}]*flex: 0 1 560px[^}]*flex-wrap: wrap/, 'a barra de pontos precisa quebrar linha para o texto caber nos quatro botões');
 assert.match(stylesSource, /\.preview-stage \{ width: min\(100%, 1200px\)/);
 assert.match(stylesSource, /#reportCanvas \{[^}]*width: 100%[^}]*max-height: none/);
 assert.match(appSource, /function finishStringDrawing/);
@@ -450,17 +450,19 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.44/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.45/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
 assert.ok(!appHtml.includes('previewCaption') && !appSource.includes('previewCaption'), 'a legenda "Prancha atualizada" foi removida, inclusive do JavaScript');
 // Vermelho restaurado (v1.20.28): topo dos painéis, numeração, rótulos e filetes das barras do croqui.
 assert.match(stylesSource, /\.control-panel \{ min-width: 0; padding: 22px 22px 26px; border: 1px solid var\(--line\); border-top: 3px solid var\(--enaex-red\);/, 'o topo vermelho dos painéis precisa voltar');
-assert.match(stylesSource, /\.section-heading > span \{ color: var\(--enaex-red\)/, 'a numeração das seções volta em vermelho');
+assert.doesNotMatch(appHtml, /<div class="section-heading"><span>\d\d<\/span>/, 'a numeração das seções foi removida da interface');
+assert.match(appHtml, /<div class="preview-toolbar-actions">[\s\S]*?id="exportProjectButton"[\s\S]*?id="pdfButton"[\s\S]*?<div class="preview-metrics">/, 'exportar projeto e gerar PDF ficam na barra do topo, junto do croqui');
+assert.match(stylesSource, /\.rompad-field \{[^}]*border: 1px solid var\(--enaex-red\)/, 'o campo ROMPAD precisa de destaque visual');
 assert.match(stylesSource, /\.eyebrow, \.section-kicker \{ margin: 0; color: var\(--enaex-red\)/, 'os rótulos de seção voltam em vermelho');
 assert.match(stylesSource, /\.point-placement-toolbar \{[^}]*border-left: 3px solid var\(--enaex-red\)/, 'a barra de inserção de pontos precisa do filete vermelho à esquerda');
-assert.match(stylesSource, /\.point-action-button \{[^}]*border-left: 3px solid var\(--enaex-red\)/, 'os botões de tipo de ponto precisam do filete vermelho à esquerda');
+assert.match(stylesSource, /\.point-action-button \{[^}]*border: 1px solid var\(--line\)/, 'os botões de tipo de ponto têm borda neutra e sem filete, para uma interface limpa');
 assert.match(stylesSource, /\.export-image-button \{[^}]*border-left: 3px solid var\(--enaex-red\)/, 'o botão Exportar croqui PNG precisa do filete vermelho à esquerda');
 assert.match(stylesSource, /\.preview-zoom-toolbar \{[^}]*border-left: 3px solid var\(--ink\)/, 'a barra de zoom volta ao filete escuro de antes');
 // Cantos retos (v1.20.28): só círculos (50%) e herança são aceitos; a miniatura sem geometria também não usa rx.
@@ -492,7 +494,7 @@ drawPointIcon(cardRecorder, 'card', {}, 14, 14, 28, { image: null, colors: appCo
 assert.ok(cardRecorder.calls.includes('strokeRect'), 'sem imagem, o cartão usa o mesmo contorno de reserva do croqui');
 assert.match(renderSource, /drawPointIcon\(ctx, kind, point, transform\.x\(point\), transform\.y\(point\), size, \{ image, colors \}\)/, 'os pontos de disparo e de cartões do croqui precisam usar a função compartilhada');
 assert.match(renderSource, /drawPointIcon\(ctx, 'blocking', point, transform\.x\(point\), transform\.y\(point\), size, \{ blockingIcon: icon \}\)/, 'os pontos de bloqueio do croqui precisam usar a função compartilhada');
-assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.44'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
+assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.45'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
 assert.match(appSource, /function paintPointIcon\(element, kind, point\) \{[\s\S]*drawPointIcon\(ctx, kind, point, center, center/, 'a lista de pontos precisa desenhar o ícone real do croqui');
 assert.doesNotMatch(appSource, /point-swatch/, 'o marcador genérico da lista de pontos foi substituído pelo ícone real');
 assert.match(appSource, /function structureThumbColor\(structure\) \{[\s\S]{0,120}colors\.red : colors\.blue/, 'a miniatura da estrutura usa o vermelho de EVACUAR e o azul de LIBERADO do croqui');
@@ -783,7 +785,7 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(appSource, /state\.radiusContours = displayRadiusContours\(generalContours, specificRadiusContours\(specific\), currentRadii\)/, 'os círculos específicos precisam passar pelo recorte com o geral');
   assert.match(appSource, /validateProjectFile\(project\)[\s\S]*?normalizeStringRadius\(item\?\.radius\)/, 'o arquivo de projeto precisa validar o raio de cada string antes de alterar a tela');
   assert.match(appSource, /copy\.append\(select, input, meta, stringRadiusControl\(item\)\)/, 'cada poligonal precisa mostrar o controle de raio específico');
-  assert.match(appHtml, /Strings com raio específico/, 'a seção de raios precisa explicar que strings específicas saem do cálculo geral');
+  assert.match(appSource, /Raio específico/, 'o raio específico por string continua disponível na lista de poligonais');
   assert.match(stylesSource, /\.string-radius-fields\[hidden\] \{ display: none; \}/, 'os campos de raio específico precisam respeitar o atributo hidden');
   assert.match(renderSource, /RAIO DE SEGURANÇA ESPECÍFICO/, 'a legenda precisa identificar o raio específico');
   assert.match(renderSource, /reduced: false, label: `Cx\(r\)=/, 'raio específico não usa o rótulo de raio reduzido do geral');
@@ -960,7 +962,7 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(appSource, /interdicted: Math\.max\(16, Math\.min\(120, readNumber\('firingPointSize'\)/, 'o tamanho do interditado precisa seguir o do ponto de disparo');
   assert.match(renderSource, /export function withIconHalo\(/, 'o ícone do interditado precisa ter borda branca (withIconHalo)');
   assert.match(appSource, /withIconHalo\(icon, halo\)/, 'a borda precisa ser aplicada ao carregar o ícone');
-  assert.match(appHtml, /assets\/interditado\.png/, 'o botão Interditado precisa mostrar o ícone');
+  assert.equal(appConfig.interditados.icon, 'assets/interditado.png', 'o ícone do interditado continua configurado para o croqui e a legenda');
   assert.ok(/^#[0-9a-f]{6}$/i.test(appConfig.report.interditadoIcon.haloColor) && appConfig.report.interditadoIcon.haloRatio > 0 && appConfig.report.interditadoIcon.haloRatio < 0.5, 'a borda do interditado precisa de cor e largura válidas no config.json');
   assert.match(renderSource, /interditado[^\n]*uma única entrada|rows\.push\(\{ icon: 'interdicted', label: legendSettings\.interdictedDefaultLabel \}\)/, 'a legenda precisa de uma única entrada de interditado');
   assert.match(appSource, /kind === 'interdicted' \? state\.interditadoIcon/, 'o ícone da lista precisa ser o mesmo do croqui');

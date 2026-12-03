@@ -51,7 +51,7 @@ button { cursor: pointer; }
 .field input { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 0; padding: 0 11px; outline: 0; color: var(--ink); background: #fbfdfc; font-size: 12px; transition: border-color .18s, box-shadow .18s, background .18s; }
 .field input:focus, .field select:focus { border-color: var(--enaex-red); background: #fff; box-shadow: 0 0 0 3px rgba(238,27,47,.12); }
 .field input::placeholder { color: #a1adb0; }
-.dropzone { display: flex; align-items: center; gap: 12px; min-height: 66px; border: 1px dashed #9db1b1; border-radius: 0; padding: 12px 13px; background: #f8fbfa; transition: border-color .18s, background .18s, transform .18s; }
+.dropzone { display: flex; align-items: center; gap: 12px; min-height: 66px; border: 1px dashed #9db1b1; border-radius: 0; padding: 12px 13px; background: #fff; transition: border-color .18s, background .18s, transform .18s; }
 .dropzone:hover, .dropzone:focus-within { border-color: var(--enaex-red); background: #fff7f8; transform: translateY(-1px); }
 .dropzone input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .drop-icon { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border: 1px solid #d9b7bc; border-radius: 0; color: var(--enaex-red); background: #fff; font-size: 21px; }
@@ -78,7 +78,7 @@ button { cursor: pointer; }
 .status-pill.muted { color: var(--muted); background: #eef1f3; }
 .status-pill.online { color: #fff; background: var(--enaex-red); }
 .status-pill.error { color: #fff; background: #8d1820; }
-.admin-tools { margin-top: 12px; border: 1px solid rgba(20,122,89,.28); border-radius: 0; padding: 12px; background: #f3faf7; }
+.admin-tools { margin-top: 12px; border: 1px solid var(--line); border-radius: 0; padding: 12px; background: #fff; }
 .admin-tools-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .admin-tools-heading strong { display: block; margin-top: 4px; color: var(--ink); font-size: 12px; }
 .save-state { color: var(--green); font: 600 9px 'IBM Plex Mono', monospace; text-align: right; }
@@ -189,10 +189,15 @@ button { cursor: pointer; }
 .toast.show { transform: translateY(0); opacity: 1; }
 .toast.error { background: #8d1820; }
 .point-placement-toolbar { position: sticky; top: 58px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; width: min(100%, 1200px); margin: 0 auto 7px; border: 1px solid var(--line); border-left: 3px solid var(--enaex-red); border-radius: 0; padding: 5px 7px; background: #fff; box-shadow: 0 4px 12px rgba(38,51,63,.04); }
-.point-actions { display: flex; flex: 0 1 492px; gap: 6px; min-width: 0; margin: 0; }
-.point-action-button { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; min-height: 36px; border: 1px solid #d9e0e4; border-left: 3px solid var(--enaex-red); border-radius: 0; padding: 3px 8px; color: var(--ink); background: #fff; font: 600 10px/1.2 Manrope, Arial, sans-serif; text-align: left; white-space: nowrap; transition: border-color .16s, background .16s, box-shadow .16s; }
+.point-actions { display: flex; flex: 0 1 560px; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; }
+.point-action-button { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 0; padding: 3px 8px; color: var(--ink); background: #fff; font: 600 10px/1.2 Manrope, Arial, sans-serif; text-align: left; white-space: normal; transition: border-color .16s, background .16s, box-shadow .16s; }
 .point-action-button:hover { border-color: #e5a7ad; background: #fffafb; }
 .point-action-icon img { display: block; width: 18px; height: 18px; object-fit: contain; }
+/* Interface limpa: métricas da prévia removidas da tela; o campo ROMPAD ganha destaque próprio. */
+.preview-metrics { display: none; }
+.rompad-field { margin: 0 0 14px; padding: 12px; border: 1px solid var(--enaex-red); border-left: 4px solid var(--enaex-red); background: #fff; }
+.rompad-field > span { color: var(--ink); font: 700 11px 'IBM Plex Mono', monospace; text-transform: uppercase; letter-spacing: .04em; }
+.rompad-field select { min-height: 44px; font-size: 13px; font-weight: 600; }
 .interditado-sync { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .interditado-sync .save-state { text-align: left; }
 .point-action-button:focus-visible, .finish-point-placement:focus-visible { outline: 3px solid rgba(238,27,47,.2); outline-offset: 2px; }
