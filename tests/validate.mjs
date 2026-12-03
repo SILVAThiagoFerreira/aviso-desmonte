@@ -945,6 +945,6 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   const interditadosGs = await fs.readFile(new URL('../backend/Interditados.gs', import.meta.url), 'utf8');
   assert.match(interditadosGs, /saveInterditados/, 'o backend precisa aceitar a ação de gravação usada pelo app');
   assert.match(interditadosGs, /getInterditados/, 'o backend precisa responder a leitura usada pelo app');
-  assert.match(interditadosGs, /Linha \$\{line\}/, 'o backend precisa informar a linha ao encontrar dado inválido');
+  assert.match(interditadosGs, /'Linha ' \+ line/, 'o backend precisa informar a linha ao encontrar dado inválido');
 }
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);
