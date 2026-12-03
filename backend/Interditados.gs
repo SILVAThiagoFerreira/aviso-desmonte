@@ -43,7 +43,7 @@ function doPost(event) {
     if (body.action !== 'saveInterditados') throw new Error('Ação não reconhecida.');
     if (body.token !== INTERDITADOS_WRITE_TOKEN) throw new Error('Token de gravação inválido.');
     if (!Array.isArray(body.points)) throw new Error('Lista de interditados inválida.');
-    if (body.points.length > INTERDITADOS_MAX_POINTS) throw new Error(`A lista excede ${INTERDITADOS_MAX_POINTS} interditados.`);
+    if (body.points.length > INTERDITADOS_MAX_POINTS) throw new Error('A lista excede ' + INTERDITADOS_MAX_POINTS + ' interditados.');
     const saveId = String(body.saveId || '').trim().slice(0, 64);
     if (!saveId) throw new Error('Identificador da gravação ausente.');
     const points = body.points.map(normalizePoint_);
@@ -89,9 +89,9 @@ function readInterditados_(sheet) {
     const label = String(row[1]).trim();
     const x = Number(row[2]);
     const y = Number(row[3]);
-    if (!id) throw new Error(`Linha ${line}: id ausente.`);
-    if (!label) throw new Error(`Linha ${line}: nome ausente.`);
-    if (!Number.isFinite(x) || String(row[2]).trim() === '' || !Number.isFinite(y) || String(row[3]).trim() === '') throw new Error(`Linha ${line}: x e y precisam ser números.`);
+    if (!id) throw new Error('Linha ' + line + ': id ausente.');
+    if (!label) throw new Error('Linha ' + line + ': nome ausente.');
+    if (!Number.isFinite(x) || String(row[2]).trim() === '' || !Number.isFinite(y) || String(row[3]).trim() === '') throw new Error('Linha ' + line + ': x e y precisam ser números.');
     points.push({ id, label, x, y });
   });
   return points;
@@ -109,8 +109,8 @@ function normalizePoint_(point) {
   const x = Number(point?.x);
   const y = Number(point?.y);
   if (!id) throw new Error('Interditado sem identificador.');
-  if (!label) throw new Error(`Interditado ${id} sem nome.`);
-  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`Interditado ${id} sem posição válida.`);
+  if (!label) throw new Error('Interditado ' + id + ' sem nome.');
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Interditado ' + id + ' sem posição válida.');
   return { id, label, x, y };
 }
 
@@ -120,7 +120,7 @@ function parseBody_(event) {
 }
 
 function respond_(payload, callback) {
-  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const safeJson = JSON.stringify(payload);
   if (/^[A-Za-z_$][A-Za-z0-9_$.]*$/.test(callback || '')) {
     return ContentService.createTextOutput(callback + '(' + safeJson + ')')
       .setMimeType(ContentService.MimeType.JAVASCRIPT);

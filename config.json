@@ -23,7 +23,7 @@
   },
   "interditados": {
     "enabled": true,
-    "endpoint": "",
+    "endpoint": "https://script.google.com/macros/s/AKfycbxuh9b1c9Xt8kkqB1BR-e9ldotJNyulHBQ5f9NDnN2DWhSbGP82_SBO-8oLuxr8GPc6UA/exec",
     "writeToken": "interditados-enx-7f3a9c1e5b2d",
     "icon": "assets/interditado.png",
     "timeoutMs": 10000,
