@@ -483,7 +483,7 @@ function chooseLegendPlacement(ctx, model, box, width, height, transform, settin
   const stringEntities = flattenStringEntities(model.strings || []).map(projectEntity);
   const allAreaEntities = (model.areas || []).flatMap((area) => area.entities || []).map(projectEntity);
   const projectedPoints = stringEntities.concat(allAreaEntities).flatMap((entity) => entity.points || []);
-  const operationalPoints = (model.firingPoints || []).concat(model.blockingPoints || [], model.cardPoints || []).map((point) => ({ x: transform.x(point), y: transform.y(point) }));
+  const operationalPoints = (model.firingPoints || []).concat(model.blockingPoints || [], model.cardPoints || [], model.interdictedPoints || []).map((point) => ({ x: transform.x(point), y: transform.y(point) }));
   const solidEntities = allAreaEntities.filter((entity) => entity.closed);
   return candidates.map((candidate) => {
     let score = protectedRects.reduce((total, rect) => total + rectOverlap(candidate, rect) / 1000, 0);
@@ -514,6 +514,9 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
   if (model.blockingPoints?.length) (model.blockingPoints).forEach((point, index) => rows.push({ icon: 'blocking', color: point.color, label: blockingPointLegendLabel(legendSettings.blockingPointLabel, index + 1) }));
   else if (!model.pointCounts?.blocking) rows.push({ icon: 'blocking', color: colors.ink, label: legendSettings.blockingPointDefaultLabel });
   if (model.cardPoints?.length || !model.pointCounts?.card) rows.push({ icon: 'card', label: legendSettings.cardPointLabel });
+  // Interditados vêm da planilha: cada um aparece com o nome informado; sem pontos, a entrada genérica.
+  if (model.interdictedPoints?.length) model.interdictedPoints.forEach((point) => rows.push({ icon: 'interdicted', label: point.label }));
+  else if (!model.pointCounts?.interdicted) rows.push({ icon: 'interdicted', label: legendSettings.interdictedDefaultLabel });
   const shown = strings.slice(0, 24); const nameRows = strings.length ? Math.ceil(shown.length / 2) : 0; const overflow = Math.max(strings.length - shown.length, 0);
   const settings = legendSettings;
   const baseWidth = strings.length ? 470 : 430;
@@ -543,6 +546,7 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
     else if (item.icon === 'firing') drawLegendIcon(ctx, coloredFiringIcon(model.firingIcon, item.color), x + 18 * scale, rowY - 13 * scale, 26 * scale, (canvas, cx, cy, size) => { canvas.fillStyle = colors.orange; canvas.strokeStyle = colors.ink; canvas.lineWidth = 2 * scale; canvas.beginPath(); canvas.arc(cx, cy, size * .27, 0, Math.PI * 2); canvas.fill(); canvas.stroke(); });
     else if (item.icon === 'blocking') drawCavaleteIcon(ctx, x + 31 * scale, rowY, 26 * scale, item.color, model.blockingIconStyle);
     else if (item.icon === 'card') drawLegendIcon(ctx, model.cardIcon, x + 18 * scale, rowY - 13 * scale, 26 * scale, (canvas, cx, cy, size) => { canvas.strokeStyle = colors.red; canvas.lineWidth = 2 * scale; canvas.strokeRect(cx - size * .3, cy - size * .2, size * .6, size * .4); canvas.fillStyle = colors.red; canvas.fillRect(cx - size * .22, cy - size * .05, size * .44, size * .08); });
+    else if (item.icon === 'interdicted') drawLegendIcon(ctx, model.interdictedIcon, x + 18 * scale, rowY - 13 * scale, 26 * scale, (canvas, cx, cy, size) => drawInterditadoSign(canvas, cx, cy, size, colors));
     else { ctx.strokeStyle = item.color; ctx.lineWidth = 3 * scale; ctx.setLineDash(item.dashed ? [10 * scale, 7 * scale] : []); ctx.beginPath(); ctx.moveTo(x + 18 * scale, rowY); ctx.lineTo(x + 62 * scale, rowY); ctx.stroke(); ctx.setLineDash([]); }
     const labelWidth = width - 98 * scale;
     const labelWeight = item.reduced ? 700 : null; const fontSize = fitCanvasFontSize(ctx, item.label, labelWidth, 12 * scale, Math.max(7, (Number(settings.radiusLabelMinFontSize) || 8) * scale), labelWeight);
@@ -558,6 +562,12 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
   ctx.restore(); return placement;
 }
 
+// Sinal "proibido" em vetor, usado só se a imagem do interditado não carregar: disco vermelho com barra branca.
+function drawInterditadoSign(canvas, cx, cy, size, colors) {
+  canvas.fillStyle = colors.red; canvas.beginPath(); canvas.arc(cx, cy, size * .46, 0, Math.PI * 2); canvas.fill();
+  canvas.fillStyle = '#ffffff'; canvas.fillRect(cx - size * .28, cy - size * .07, size * .56, size * .14);
+}
+
 // Ícone de um ponto operacional centrado em (cx, cy), com `size` px. É o único desenho do ponto: o croqui e a
 // lista de pontos chamam esta função, então mostram a mesma arte e as mesmas cores. Em options: image (ícone
 // de disparo ou de cartões), blockingIcon (geometria do cavalete, já validada) e colors (cores do croqui).
@@ -565,6 +575,7 @@ export function drawPointIcon(ctx, kind, point, cx, cy, size, { image = null, bl
   if (kind === 'blocking') { drawCavaleteIcon(ctx, cx, cy, size, point.color, blockingIcon); return; }
   ctx.save(); ctx.globalAlpha = kind === 'firing' ? .82 : 1;
   drawLegendIcon(ctx, kind === 'firing' ? coloredFiringIcon(image, point.color) : image, cx - size / 2, cy - size / 2, size, (canvas, centerX, centerY, markerSize) => {
+    if (kind === 'interdicted') { drawInterditadoSign(canvas, centerX, centerY, markerSize, colors); return; }
     if (kind === 'card') { canvas.fillStyle = '#ffffff'; canvas.strokeStyle = colors.red; canvas.lineWidth = 3; canvas.fillRect(centerX - markerSize * .3, centerY - markerSize * .2, markerSize * .6, markerSize * .4); canvas.strokeRect(centerX - markerSize * .3, centerY - markerSize * .2, markerSize * .6, markerSize * .4); return; }
     canvas.fillStyle = colors.orange; canvas.strokeStyle = colors.ink; canvas.lineWidth = 2; canvas.beginPath(); canvas.arc(centerX, centerY, markerSize * .27, 0, Math.PI * 2); canvas.fill(); canvas.stroke();
   });
@@ -854,6 +865,7 @@ export function drawReport(canvas, model, config, options = {}) {
     (model.blockingPoints || []).forEach((point) => drawBlockingMarker(ctx, point, transform, config.report.blockingIcon, model.pointIconSizes));
     (model.cardPoints || []).forEach((point) => drawPointMarker(ctx, point, transform, model.cardIcon, colors, 'card', model.pointIconSizes));
     (model.cardPoints || []).forEach((point) => drawCardArrow(ctx, point, transform, model.pointIconSizes, config.report.cardArrow, colors));
+    (model.interdictedPoints || []).forEach((point) => drawPointMarker(ctx, point, transform, model.interdictedIcon, colors, 'interdicted', model.pointIconSizes));
     drawStringDraft(ctx, model.stringDrawing, transform, colors);
     // Os números das áreas são a camada de identificação mais importante:
     // desenhe-os por último para permanecerem legíveis sobre strings,
