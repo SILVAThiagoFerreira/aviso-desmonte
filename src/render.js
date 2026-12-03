@@ -163,11 +163,14 @@ function drawNorth(ctx, box, settings = {}) {
   ctx.restore();
 }
 
-function drawScale(ctx, box, transform, bounds) {
+// Escala gráfica: tamanho máximo, altura da barra e fonte vêm de report.scaleBar no config.json.
+function drawScale(ctx, box, transform, bounds, settings = {}) {
   if (!transform || !bounds) return;
-  const target = Math.max(bounds.maxX - bounds.minX, 1) / 4; const magnitude = 10 ** Math.floor(Math.log10(target)); const candidate = [1, 2, 5, 10].find((step) => step * magnitude >= target) * magnitude; const width = Math.min(candidate * transform.scale, 330); const displayedDistance = width / transform.scale;
+  const maxWidth = Number(settings.maxWidth) || 330; const barHeight = Number(settings.barHeight) || 14; const fontSize = Number(settings.fontSize) || 14;
+  const target = Math.max(bounds.maxX - bounds.minX, 1) / 4; const magnitude = 10 ** Math.floor(Math.log10(target)); const candidate = [1, 2, 5, 10].find((step) => step * magnitude >= target) * magnitude; const width = Math.min(candidate * transform.scale, maxWidth); const displayedDistance = width / transform.scale;
   const x = box.x + box.width - width - 36; const y = box.y + box.height - 42;
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 12, y - 26, width + 24, 48); ctx.fillStyle = '#111111'; ctx.fillRect(x, y, width / 2, 14); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + width / 2, y, width / 2, 14); ctx.strokeStyle = '#111111'; ctx.lineWidth = 2; ctx.strokeRect(x, y, width, 14); ctx.fillStyle = '#111111'; ctx.font = '14px Arial'; ctx.textAlign = 'center'; ctx.fillText(`${formatNumber(displayedDistance, 0)} m`, x + width / 2, y - 6);
+  const labelRoom = fontSize + 12;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 12, y - labelRoom, width + 24, barHeight + labelRoom + 8); ctx.fillStyle = '#111111'; ctx.fillRect(x, y, width / 2, barHeight); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + width / 2, y, width / 2, barHeight); ctx.strokeStyle = '#111111'; ctx.lineWidth = 2; ctx.strokeRect(x, y, width, barHeight); ctx.fillStyle = '#111111'; ctx.font = `${fontSize}px Arial`; ctx.textAlign = 'center'; ctx.fillText(`${formatNumber(displayedDistance, 0)} m`, x + width / 2, y - 6);
 }
 
 // Preserve a arte do equipamento e substitua apenas a região vermelha do símbolo.
@@ -971,7 +974,7 @@ export function drawReport(canvas, model, config, options = {}) {
     drawRompadIcon(ctx, rompad);
     ctx.restore();
   }
-  drawNorth(ctx, map, config.report.northArrow); drawScale(ctx, map, transform, bounds); const legend = transform ? drawLegend(ctx, { ...model, areas: model.areas, statusAreas: model.structures?.length ? model.structures : model.areas, legendSettings: config.report.legend, blockingIconStyle: config.report.blockingIcon, firingPointLegendLabels: firingPointLegendLabels(model, config.report.legend, transform) }, map, colors, transform, stringFillOpacity) : null; drawPanel(ctx, { ...model, meta: { ...model.meta, dateLabel: model.meta.date ? new Date(`${model.meta.date}T12:00:00`).toLocaleDateString('pt-BR') : 'DATA NÃO INFORMADA' } }, panel, colors);
+  drawNorth(ctx, map, config.report.northArrow); drawScale(ctx, map, transform, bounds, config.report.scaleBar); const legend = transform ? drawLegend(ctx, { ...model, areas: model.areas, statusAreas: model.structures?.length ? model.structures : model.areas, legendSettings: config.report.legend, blockingIconStyle: config.report.blockingIcon, firingPointLegendLabels: firingPointLegendLabels(model, config.report.legend, transform) }, map, colors, transform, stringFillOpacity) : null; drawPanel(ctx, { ...model, meta: { ...model.meta, dateLabel: model.meta.date ? new Date(`${model.meta.date}T12:00:00`).toLocaleDateString('pt-BR') : 'DATA NÃO INFORMADA' } }, panel, colors);
   ctx.fillStyle = colors.ink; ctx.font = '14px Arial'; ctx.textAlign = 'left'; const footerConfig = config.report.footer; const footerLocation = model.meta.location ? `${footerConfig.locationLabel} ${model.meta.location}` : `${footerConfig.locationLabel} ${footerConfig.missingLocationText}`; ctx.fillText(footerLocation, map.x + 8, height - 34); ctx.textAlign = 'right'; ctx.fillText(model.meta.observation || 'Valide os dados operacionais antes da emissão', width - 24, height - 34);
   return { bounds, map: { x: map.x * outputScale, y: map.y * outputScale, width: map.width * outputScale, height: map.height * outputScale }, transform, extentSource, legend, endpointCount: getStringEndpoints(stringEntities).length, areaStatuses: model.areas.map((area) => ({ id: area.id, status: area.status })) };
 }

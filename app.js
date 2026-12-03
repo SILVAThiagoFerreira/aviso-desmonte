@@ -2,7 +2,7 @@ import { parseDxf, parseGeoJson } from './src/dxf.js';
 import { boundsOfContours, buildRadiusContours, boundsOf, dedupeEntities, fitBoundsToAspect, flattenStringEntities, mergeBounds, paddedBounds, unionContourPolygons } from './src/geometry.js?v=1.20.27';
 import { decodeGeoTiff } from './src/geotiff.js';
 import { PROJECT_CRS } from './src/crs.js';
-import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.48';
+import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.51';
 import { interditadosSetupProblem, newInterditadoId, parseInterditadosPayload, serializeInterditadosPoints, validateInterditadosConfig } from './src/interditados.js?v=1.20.41';
 import { assignSpecificRadiusColors, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from './src/specific-radius.js?v=1.20.37';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.22';
@@ -735,6 +735,12 @@ function wire() {
   $('machineRadiusGeneratedButton').addEventListener('click', () => useGeneratedRadius('machine'));
   ['people', 'machine'].forEach((kind) => { $(`${kind}RadiusReduced`).addEventListener('change', () => { syncReducedRadius(kind); render(); }); });
   $('rompadStatus').addEventListener('change', () => render());
+  // Tela cheia do croqui: alterna o estágio do croqui em tela cheia e mantém o rótulo do botão de acordo.
+  $('fullscreenButton').addEventListener('click', async () => {
+    try { if (document.fullscreenElement === $('previewStage')) await document.exitFullscreen(); else await $('previewStage').requestFullscreen(); }
+    catch (error) { notify(`Tela cheia indisponível: ${error.message}`, 'error'); }
+  });
+  document.addEventListener('fullscreenchange', () => { $('fullscreenButton').textContent = document.fullscreenElement === $('previewStage') ? 'Sair da tela cheia' : 'Tela cheia'; });
   $('loadAllOrthomosaicsButton').addEventListener('click', async () => { try { await loadAllCatalogOrthomosaics(); } catch (error) { notify(error.message, 'error'); } });
   $('loadOrthomosaicButton').addEventListener('click', async () => { try { await loadCatalogOrthomosaic(); } catch (error) { notify(error.message, 'error'); } });
   $('orthomosaicReplacementFile').addEventListener('change', async (event) => { if (!event.target.files[0]) return; try { await replaceCatalogOrthomosaic(event.target.files[0]); } catch (error) { notify(error.message, 'error'); } event.target.value = ''; });

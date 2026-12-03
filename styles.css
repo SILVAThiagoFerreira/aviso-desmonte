@@ -287,3 +287,19 @@ button { cursor: pointer; }
 .preview-zoom-controls button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .preview-zoom-controls button:disabled { opacity: .4; cursor: default; }
 .preview-zoom-controls output { min-width: 52px; color: var(--ink); text-align: center; font: 600 11px 'IBM Plex Mono', monospace; }
+
+/* Barra do topo padronizada: mesma altura, fonte e borda para todos os botões; a ação principal (gerar PDF) fica em escuro. */
+.preview-toolbar-actions button,
+.preview-toolbar-actions label.project-file-label { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; min-height: 36px; margin: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 0; background: #fff; color: var(--ink); font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .02em; text-decoration: none; white-space: nowrap; cursor: pointer; box-shadow: none; }
+.preview-toolbar-actions button:hover,
+.preview-toolbar-actions label.project-file-label:hover { border-color: var(--ink); background: #f5f7f8; }
+/* Botão de tela cheia do croqui: o estágio do croqui ocupa a tela e o canvas cabe na altura disponível. */
+.fullscreen-toggle-button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 0; background: #fff; color: var(--ink); font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .02em; cursor: pointer; }
+.fullscreen-toggle-button:hover { border-color: var(--ink); background: #f5f7f8; }
+#previewStage:fullscreen { display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; padding: 12px; background: #fff; overflow: auto; }
+#previewStage:fullscreen #reportCanvas { width: auto !important; max-width: 100%; height: auto; max-height: 100vh; }
+.preview-toolbar-actions #pdfButton { border-color: var(--navy); background: var(--navy); color: #fff; }
+.preview-toolbar-actions #pdfButton:hover { background: #1f2a35; }
+.preview-toolbar-actions .project-file-actions { display: contents; }
+.preview-toolbar-actions #pdfButton { flex: 0 0 auto; width: auto; }
+.preview-toolbar-actions .project-file-label input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
