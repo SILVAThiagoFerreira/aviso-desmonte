@@ -517,6 +517,8 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
   // Interditados vêm da planilha. A legenda tem uma única entrada para o tipo, com o rótulo genérico,
   // mesmo quando há vários pontos; ela aparece com pontos visíveis ou enquanto a lista está vazia.
   if (model.interdictedPoints?.length || !model.pointCounts?.interdicted) rows.push({ icon: 'interdicted', label: legendSettings.interdictedDefaultLabel });
+  // ROMPAD: uma linha com o status escolhido (liberado ou bloqueado), com o mesmo ícone do croqui. "Não se aplica" não aparece.
+  if (model.rompad?.icon && model.rompad.legendLabel && (model.rompad.status === 'liberado' || model.rompad.status === 'bloqueado')) rows.push({ icon: 'rompad', label: model.rompad.legendLabel });
   const shown = strings.slice(0, 24); const nameRows = strings.length ? Math.ceil(shown.length / 2) : 0; const overflow = Math.max(strings.length - shown.length, 0);
   const settings = legendSettings;
   const baseWidth = strings.length ? 470 : 430;
@@ -546,6 +548,7 @@ function drawLegend(ctx, model, box, colors, transform, stringFillOpacity = DEFA
     else if (item.icon === 'firing') drawLegendIcon(ctx, coloredFiringIcon(model.firingIcon, item.color), x + 18 * scale, rowY - 13 * scale, 26 * scale, (canvas, cx, cy, size) => { canvas.fillStyle = colors.orange; canvas.strokeStyle = colors.ink; canvas.lineWidth = 2 * scale; canvas.beginPath(); canvas.arc(cx, cy, size * .27, 0, Math.PI * 2); canvas.fill(); canvas.stroke(); });
     else if (item.icon === 'blocking') drawCavaleteIcon(ctx, x + 31 * scale, rowY, 26 * scale, item.color, model.blockingIconStyle);
     else if (item.icon === 'card') drawLegendIcon(ctx, model.cardIcon, x + 18 * scale, rowY - 13 * scale, 26 * scale, (canvas, cx, cy, size) => { canvas.strokeStyle = colors.red; canvas.lineWidth = 2 * scale; canvas.strokeRect(cx - size * .3, cy - size * .2, size * .6, size * .4); canvas.fillStyle = colors.red; canvas.fillRect(cx - size * .22, cy - size * .05, size * .44, size * .08); });
+    else if (item.icon === 'rompad') drawLegendIcon(ctx, model.rompad.icon, x + 18 * scale, rowY - 13 * scale, 26 * scale, () => {});
     else if (item.icon === 'interdicted') drawLegendIcon(ctx, model.interdictedIcon, x + 18 * scale, rowY - 13 * scale, 26 * scale, (canvas, cx, cy, size) => drawInterditadoSign(canvas, cx, cy, size, colors));
     else { ctx.strokeStyle = item.color; ctx.lineWidth = 3 * scale; ctx.setLineDash(item.dashed ? [10 * scale, 7 * scale] : []); ctx.beginPath(); ctx.moveTo(x + 18 * scale, rowY); ctx.lineTo(x + 62 * scale, rowY); ctx.stroke(); ctx.setLineDash([]); }
     const labelWidth = width - 98 * scale;
