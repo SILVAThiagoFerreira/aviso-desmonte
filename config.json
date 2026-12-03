@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.39"
+    "version": "1.20.40"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -36,10 +36,10 @@
     "timeoutMs": 10000
   },
   "ortomosaicos": [
-    { "id": "mina-20260730", "label": "Mina reduzida · 30/07/2026", "path": "GEOTIFF/20260730_Mina_Reduzida.tif" },
-    { "id": "pde-20260820", "label": "PDE Norte reduzida · 20/08/2026", "path": "ORTOMOSAICO/20260820_PDE_REDUZIDA.tif" },
-    { "id": "mina-20261124", "label": "Mina reduzida · 24/11/2026", "path": "ORTOMOSAICO/20261124_Mina_Reduzida.tif" },
-    { "id": "eetoques-20260826", "label": "Eetoques reduzida · 26/08/2026", "path": "ORTOMOSAICO/20260826_Eetoques_Reduzida.tif" }
+    { "id": "mina-20261202", "label": "Mina reduzida · 02/12/2026", "path": "ORTOMOSAICO/20261202_Mina_Reduzida.tif" },
+    { "id": "pde-norte-20261201", "label": "PDE Norte reduzida · 01/12/2026", "path": "ORTOMOSAICO/20261201_PDE NORTE_REDUZIDA.tif" },
+    { "id": "pde-sul-20261201", "label": "PDE Sul reduzida · 01/12/2026", "path": "ORTOMOSAICO/20261201_pde sul.tif" },
+    { "id": "estoque-20261201", "label": "Estoque reduzido · 01/12/2026", "path": "ORTOMOSAICO/20261201_Estoque_Reduzido.tif" }
   ],
   "poligonaisProjeto": [
     { "id": "r030826", "label": "r030826 · 3 entidades", "path": "POLIGONAIS/r030826.dxf" },
