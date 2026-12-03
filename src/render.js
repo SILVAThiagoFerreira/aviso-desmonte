@@ -368,8 +368,16 @@ function outsideProductionPieces(item, items, colors) {
   const mask = items.filter((other) => isProductionString(other, colors) && stringSourceKey(other) !== stringSourceKey(item)).flatMap((other) => (other.entities || []).filter(isClosedArea).map((entity) => [ringOf(entity)]));
   if (!mask.length) return null;
   const pieces = new Map();
-  (item.entities || []).forEach((entity) => { if (isClosedArea(entity)) pieces.set(entity, clipping.difference([[ringOf(entity)]], mask) || []); });
+  // Polilinhas abertas com 3 ou mais vértices também são preenchidas (drawStringEntity); precisam do mesmo recorte,
+  // senão o preenchimento inteiro cobre a produção de outro arquivo.
+  (item.entities || []).forEach((entity) => { if (entity.type !== 'circle' && (entity.points || []).length >= 3) pieces.set(entity, clipping.difference([[ringOf(entity)]], mask) || []); });
   return pieces;
+}
+// Produção sobreposta por pré-corte ou regularização de outro arquivo é desenhada por último (preenchimento e contorno),
+// para o contorno da classificação não ocultar o fogo de produção. Um pré-corte nunca fica sobre um furo de produção.
+function productionOverTopItems(items, colors) {
+  const overlapping = overlappingWithProduction(items, colors);
+  return items.filter((item) => isProductionString(item, colors) && [...overlapping].some((other) => stringSourceKey(other) !== stringSourceKey(item) && stringsOverlap(item, other)));
 }
 function fillPolygonPieces(ctx, polygons, transform, color, fillOpacity) {
   if (!polygons.length) return;
@@ -955,6 +963,7 @@ export function drawReport(canvas, model, config, options = {}) {
     });
     const outlineOrder = [...blastItems].sort((left, right) => Number(overlapping.has(left)) - Number(overlapping.has(right)));
     outlineOrder.forEach((item) => (item.entities || []).forEach((entity) => drawStringOutline(ctx, entity, transform, stringColor(item, colors))));
+    productionOverTopItems(blastItems, colors).forEach((item) => (item.entities || []).forEach((entity) => { drawStringEntity(ctx, entity, transform, stringColor(item, colors), stringFillOpacity); drawStringOutline(ctx, entity, transform, stringColor(item, colors)); }));
     // O buffer já representa a extensão completa da poligonal. Não desenhar
     // círculos adicionais nas extremidades evita a aparência de raios sobrepostos.
     (model.firingPoints || []).forEach((point) => drawPointMarker(ctx, point, transform, model.firingIcon, colors, 'firing', model.pointIconSizes));
