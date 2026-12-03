@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.45"
+    "version": "1.20.46"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -109,6 +109,7 @@
       "blockingPointLabel": "Ponto de Bloqueio #{number}",
       "blockingPointDefaultLabel": "PONTOS DE BLOQUEIO",
       "firingPointDefaultLabel": "PONTO DE DISPARO (PDE NORTE)",
+      "firingPointZones": [{ "orthoId": "pde-sul-20261201", "tag": "PDE SUL" }],
       "cardPointLabel": "ENTREGA DE CARTÕES DE BLOQUEIO",
       "interdictedDefaultLabel": "INTERDITADO",
       "firingPointStructureTags": [

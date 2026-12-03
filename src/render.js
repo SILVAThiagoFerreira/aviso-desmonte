@@ -714,7 +714,11 @@ function structureAtPoint(point, model, transform) {
 
 function firingPointLegendLabels(model, settings, transform) {
   const tags = settings?.firingPointStructureTags || [];
+  const zones = settings?.firingPointZones || [];
   return (model.firingPoints || []).map((point) => {
+    // Área do ortomosaico configurada (ex.: PDE Sul): o ponto dentro dela leva o nome dessa área, antes da estrutura.
+    const zone = zones.find((item) => (model.baseImages || []).some((layer) => layer?.catalogId === item.orthoId && layer.bounds && point.x >= layer.bounds.minX && point.x <= layer.bounds.maxX && point.y >= layer.bounds.minY && point.y <= layer.bounds.maxY));
+    if (zone) return `PONTO DE DISPARO (${String(zone.tag).toUpperCase()})`;
     const structureName = structureAtPoint(point, model, transform);
     if (!structureName) return settings.firingPointDefaultLabel;
     const normalizedName = normalizedStructureText(structureName);
