@@ -128,11 +128,34 @@ function drawContours(ctx, contours, transform, colors, radii, stroke) {
   });
 }
 
+// Rosa dos ventos (norte para cima): estrela de 8 pontas, pontas cardeais longas, colaterais curtas, e as letras
+// N, NE, L (leste), SE, S, SO, O, NO. Tudo em branco com contorno escuro para ler sobre o satélite.
 function drawNorth(ctx, box, settings = {}) {
   const x = box.x + Number(settings.offsetX ?? 78); const y = box.y + Number(settings.offsetY ?? 100);
-  ctx.save(); ctx.translate(x, y); ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(0, 42); ctx.lineTo(0, -35); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(-18, -8); ctx.lineTo(0, -18); ctx.lineTo(18, -8); ctx.closePath(); ctx.fill();
-  ctx.font = '700 18px Arial'; ctx.textAlign = 'center'; ctx.fillText('N', 0, -58); ctx.restore();
+  const rose = settings.compassRose || {};
+  const outer = Number(rose.outerRadius); const inner = Number(rose.innerRadius); const labelRadius = Number(rose.labelRadius);
+  const fontSize = Number(rose.fontSize); const minorFontSize = Number(rose.minorFontSize);
+  const color = rose.color; const haloColor = rose.haloColor;
+  [outer, inner, labelRadius, fontSize, minorFontSize].forEach((value) => { if (!Number.isFinite(value) || value <= 0) throw new Error('report.northArrow.compassRose precisa de raios e tamanhos de fonte positivos.'); });
+  ctx.save(); ctx.translate(x, y);
+  // 16 vértices: cardeais (k múltiplo de 4) na ponta longa, colaterais (k par) na ponta curta, ímpares no vértice interno.
+  ctx.beginPath();
+  for (let k = 0; k < 16; k += 1) {
+    const angle = (k * Math.PI) / 8;
+    const radius = k % 4 === 0 ? outer : (k % 2 === 0 ? outer * .55 : inner);
+    const px = Math.sin(angle) * radius; const py = -Math.cos(angle) * radius;
+    if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = haloColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+  const labels = [['N', 0, true], ['NE', 45, false], ['L', 90, true], ['SE', 135, false], ['S', 180, true], ['SO', 225, false], ['O', 270, true], ['NO', 315, false]];
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = haloColor; ctx.fillStyle = color;
+  labels.forEach(([text, degrees, major]) => {
+    const angle = (degrees * Math.PI) / 180;
+    const lx = Math.sin(angle) * labelRadius; const ly = -Math.cos(angle) * labelRadius;
+    ctx.font = `${major ? 700 : 600} ${major ? fontSize : minorFontSize}px Arial`;
+    ctx.strokeText(text, lx, ly); ctx.fillText(text, lx, ly);
+  });
+  ctx.restore();
 }
 
 function drawScale(ctx, box, transform, bounds) {
