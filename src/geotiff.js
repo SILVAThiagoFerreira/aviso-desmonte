@@ -23,7 +23,7 @@ export function chooseDecodeLevel(levels, maxSidePx) {
   return chosen;
 }
 
-export async function decodeGeoTiff(source, { maxSidePx } = {}) {
+export async function decodeGeoTiff(source, { maxSidePx, name } = {}) {
   if (!(Number.isInteger(maxSidePx) && maxSidePx > 0)) throw new Error('O lado máximo de leitura do ortomosaico precisa ser um inteiro positivo (orthomosaicDecode.maxSidePx no config.json).');
   const blob = source instanceof Blob ? source : await fetch(source).then((response) => {
     if (!response.ok) throw new Error('A GeoTIFF do projeto não está disponível.');
@@ -75,6 +75,6 @@ export async function decodeGeoTiff(source, { maxSidePx } = {}) {
     sourceWidth: fullImage.getWidth(),
     sourceHeight: fullImage.getHeight(),
     level: levels.indexOf(chosen),
-    name: source instanceof File ? source.name : decodeURIComponent(String(source).split('/').pop() || 'ortomosaico.tif')
+    name: name || (source instanceof File ? source.name : decodeURIComponent(String(source).split('/').pop() || 'ortomosaico.tif'))
   };
 }
