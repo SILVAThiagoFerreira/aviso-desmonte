@@ -32,6 +32,7 @@
 ORTOMOSAICO/*
 !/ORTOMOSAICO/*.tif
 !/tools/
+tools/*
 !/tools/recomprimir_ortomosaicos.py
 !/ESTRUTURAS PROXIMAS/
 ESTRUTURAS PROXIMAS/*
