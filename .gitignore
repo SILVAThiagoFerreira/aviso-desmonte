@@ -31,6 +31,8 @@
 !/ORTOMOSAICO/
 ORTOMOSAICO/*
 !/ORTOMOSAICO/*.tif
+!/tools/
+!/tools/recomprimir_ortomosaicos.py
 !/ESTRUTURAS PROXIMAS/
 ESTRUTURAS PROXIMAS/*
 !/ESTRUTURAS PROXIMAS/ID - PONTOS.dwg
