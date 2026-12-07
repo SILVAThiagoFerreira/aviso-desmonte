@@ -931,10 +931,8 @@ export function drawReport(canvas, model, config, options = {}) {
   if (transform) {
     ctx.save(); ctx.beginPath(); ctx.rect(map.x, map.y, map.width, map.height); ctx.clip();
     const areaEntities = model.areas.flatMap((area) => area.entities || []);
-    // O DXF atualizado das estruturas é a fonte visual única das hachuras.
-    // EVACUAR/LIBERADO legados continuam disponíveis no projeto, mas não podem
-    // substituir nem reduzir o contorno operacional mais recente da mina.
-    const hatchEntities = model.areas.filter((area) => area.catalogId === 'estruturas-proximas').flatMap((area) => area.entities || []);
+    // Hachura os contornos das estruturas, incluindo o sólido da PDE Sul.
+    const hatchEntities = model.areas.filter((area) => ['estruturas-proximas', 'pde-sul'].includes(area.catalogId)).flatMap((area) => area.entities || []);
     model.areas.forEach((area) => { area.status = areaIntersectsContours(area.entities || [], model.radiusContours) ? 'evacuar' : 'liberado'; });
     hatchEntities.forEach((entity) => {
       const basePieces = differenceEntityWithContours(entity, model.radiusContours);

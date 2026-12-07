@@ -264,7 +264,7 @@ export function buildRadiusContours(entities = [], radii = []) {
   }).filter((item) => item.polygons.length);
 }
 
-function pointInRing(point, ring) {
+export function pointInRing(point, ring) {
   let inside = false;
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index, index += 1) {
     const a = ring[index]; const b = ring[previous];
@@ -337,11 +337,14 @@ function entityHitsPolygon(entity, polygon) {
   if (!outer.length || !points.length) return false;
   if (points.some((point) => pointInRing(point, outer))) return true;
   const contourPoints = outer.map(([x, y]) => ({ x, y }));
-  for (let index = 1; index < points.length; index += 1) {
-    const start = points[index - 1]; const end = points[index];
+  for (let index = entity.closed ? 0 : 1; index < points.length; index += 1) {
+    const start = points[(index + points.length - 1) % points.length]; const end = points[index];
     for (let edge = 1; edge < contourPoints.length; edge += 1) if (segmentsCross(start, end, contourPoints[edge - 1], contourPoints[edge])) return true;
   }
-  if (entity.closed && contourPoints.some((point) => pointInRing(point, points))) return true;
+  if (entity.closed) {
+    const ring = points.map(({ x, y }) => [x, y]);
+    if (contourPoints.some((point) => pointInRing(point, ring))) return true;
+  }
   return false;
 }
 

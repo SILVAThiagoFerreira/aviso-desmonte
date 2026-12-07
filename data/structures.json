@@ -4,8 +4,14 @@
     "dwg": "ESTRUTURAS PROXIMAS/ID - PONTOS.dwg",
     "dxf": "ESTRUTURAS PROXIMAS/ID - PONTOS.dxf",
     "tabularFallback": "ESTRUTURAS PROXIMAS/Nome - ID - Posição das Estruturas Proximas.csv",
-    "extractedPositions": 59,
-    "note": "Arquivos CAD Civil 3D; o catálogo preserva as coordenadas dos pontos nomeados para renderização web."
+    "extractedPositions": 60,
+    "note": "Arquivos CAD Civil 3D; o catálogo preserva as coordenadas dos pontos nomeados para renderização web.",
+    "supplemental": [
+      {
+        "file": "Portaria G3.txt",
+        "structureId": "55"
+      }
+    ]
   },
   "pageMap": {
     "x": 61,
@@ -559,7 +565,7 @@
     },
     {
       "id": "41",
-      "name": "PORTARIA",
+      "name": "Portaria - Principal",
       "statusFromPdf": "liberado",
       "worldX": 748667.861,
       "worldY": 8931680.788,
@@ -742,6 +748,32 @@
           "y": 8930168.016
         }
       ]
+    },
+    {
+      "id": "55",
+      "name": "Portaria - G3",
+      "worldX": 746396.9212,
+      "worldY": 8930742.3205,
+      "positions": [
+        {
+          "x": 746396.9212,
+          "y": 8930742.3205
+        }
+      ],
+      "lockMarkerPosition": true
+    },
+    {
+      "id": "56",
+      "name": "PDE SUL (Pilha de Estéril Sul)",
+      "worldX": 749740.2583963503,
+      "worldY": 8929148.955871314,
+      "positions": [
+        {
+          "x": 749740.2583963503,
+          "y": 8929148.955871314
+        }
+      ],
+      "lockMarkerPosition": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { parseDxf, parseGeoJson } from '../src/dxf.js';
-import { areaIntersectsContours, boundsOf, boundsOfContours, buildRadiusContours, dedupeEntities, differenceEntityWithContours, fitBoundsToAspect, flattenStringEntities, getStringEndpoints, intersectEntityWithContours, paddedBounds, pointIntersectsContours, stringsOverlap, unionContourPolygons } from '../src/geometry.js';
+import { areaIntersectsContours, boundsOf, boundsOfContours, buildRadiusContours, dedupeEntities, differenceEntityWithContours, fitBoundsToAspect, flattenStringEntities, getStringEndpoints, intersectEntityWithContours, paddedBounds, pointInRing, pointIntersectsContours, stringsOverlap, unionContourPolygons } from '../src/geometry.js';
 import { safeFileName } from '../src/pdf.js';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, blockingPointLegendLabel, chooseBlockingPointColor, hasAdequateContrast, hexToRgb, isHexColor, pickBlockingPointColor, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from '../src/points.js';
 import { drawCardArrow, drawEntity, drawPointIcon, drawStringEntity, fitCanvasFontSize } from '../src/render.js';
@@ -75,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.54');
+assert.equal(appConfig.app.version, '1.20.55');
 assert.match(renderSource, /productionOverTopItems\(blastItems, colors\)\.forEach/, 'a produção sobreposta ao pré-corte precisa ser desenhada por cima dos contornos');
 assert.match(renderSource, /entity\.type !== 'circle' && \(entity\.points \|\| \[\]\)\.length >= 3\) pieces\.set\(entity/, 'polilinhas abertas do pré-corte precisam do recorte da produção, para a produção não ficar oculta');
 assert.match(appHtml, /id="fullscreenButton"/, 'o croqui precisa ter o botão de tela cheia');
@@ -191,7 +191,7 @@ const doubledRadius = buildRadiusContours(flattenStringEntities([{ id: 'a', enti
 assert.deepEqual(doubledRadius.map((item) => [item.radius, item.fallback === true, item.polygons]), duplicatedRadius.map((item) => [item.radius, item.fallback === true, item.polygons]), 'uma string adicionada duas vezes não pode alterar o raio calculado');
 assert.match(renderSource, /drawHatchedEntity\(ctx, entity, transform, colors\.blueHatch, colors\.blueSoft, colors\.blue\)/, 'o contorno azul deve permanecer destacado');
 assert.match(renderSource, /drawHatchedPolygon\(ctx, polygon, transform, colors\.redHatch, colors\.redSoft, colors\.red\)/, 'o contorno vermelho deve permanecer destacado');
-assert.match(renderSource, /const hatchEntities = model\.areas\.filter\(\(area\) => area\.catalogId === 'estruturas-proximas'\)/, 'as hachuras precisam usar o DXF atualizado das estruturas');
+assert.match(renderSource, /\['estruturas-proximas', 'pde-sul'\]\.includes\(area\.catalogId\)/, 'as hachuras precisam incluir os contornos das estruturas e da PDE Sul');
 assert.equal(appConfig.defaultPreset.structurePointsSource.dxf, 'ESTRUTURAS PROXIMAS/ID - PONTOS.dxf');
 assert.equal(appConfig.areasProjeto.find((area) => area.id === 'estruturas-proximas')?.path, 'ESTRUTURAS PROXIMAS/Pligonais das Estruturas Proximas.dxf');
 assert.equal(appConfig.ortomosaicos.length, 4, 'o catálogo deve conter o GeoTIFF principal e os três ortomosaicos atuais');
@@ -292,11 +292,42 @@ assert.match(appConfig.onlineCatalog.endpoint, /^https:\/\/script\.google\.com\/
 assert.match(onlineBackend, /function doGet\(event\)/, 'o backend precisa expor leitura online');
 assert.match(onlineBackend, /function doPost\(event\)/, 'o backend precisa expor publicação online');
 assert.match(onlineBackend, /LockService\.getScriptLock\(\)/, 'a publicação online precisa serializar gravações');
-assert.equal(structureCatalog.structures.length, 54, 'o catálogo deve conter as 54 estruturas nomeadas da planilha');
-assert.equal(new Set(structureCatalog.structures.map((structure) => structure.id)).size, 54, 'os identificadores das estruturas devem ser únicos');
-assert.equal(structureCatalog.structures.reduce((total, structure) => total + structure.positions.length, 0), 59, 'o catálogo deve preservar todas as 59 posições fornecidas');
-assert.equal(structureCatalog.pointsSource.extractedPositions, 59, 'a origem dos pontos precisa registrar as 59 posições');
-assert.equal(structureCatalog.structures.find((structure) => structure.id === '41')?.name, 'PORTARIA');
+assert.equal(structureCatalog.structures.length, 56, 'o catálogo deve conter as 54 estruturas originais, a Portaria G3 e a PDE Sul');
+assert.equal(new Set(structureCatalog.structures.map((structure) => structure.id)).size, 56, 'os identificadores das estruturas devem ser únicos');
+assert.equal(structureCatalog.structures.reduce((total, structure) => total + structure.positions.length, 0), 61, 'o catálogo deve registrar as posições originais e os dois novos pontos');
+assert.equal(structureCatalog.pointsSource.extractedPositions, 60, 'a origem dos pontos deve registrar os 59 pontos originais e o ponto extraído do TXT da G3');
+assert.equal(structureCatalog.structures.find((structure) => structure.id === '41')?.name, 'Portaria - Principal');
+const portariaG3 = structureCatalog.structures.find((structure) => structure.id === '55');
+assert.equal(portariaG3.name, 'Portaria - G3');
+assert.deepEqual(portariaG3.positions, [{ x: 746396.9212, y: 8930742.3205 }]);
+assert.equal(portariaG3.lockMarkerPosition, true);
+const includesG3 = (entity) => pointInRing(portariaG3.positions[0], entity.points.map(({ x, y }) => [x, y]));
+const [g3Contour, ...otherG3Contours] = dedupeEntities(structurePolygons.entities).filter(includesG3);
+assert.ok(g3Contour && !otherG3Contours.length, 'o ponto deve cair sobre uma única poligonal oficial');
+assert.deepEqual(defaultProject.structures.find((structure) => structure.id === '55')?.positions, portariaG3.positions);
+const defaultStructurePolygons = defaultProject.areas.find((area) => area.catalogId === 'estruturas-proximas').entities;
+assert.deepEqual(defaultStructurePolygons.filter(includesG3), [{
+  ...g3Contour,
+  structureId: 'structure-55',
+  structureName: 'Portaria - G3'
+}]);
+const pdeSul = structureCatalog.structures.find((structure) => structure.id === '56');
+assert.equal(pdeSul.name, 'PDE SUL (Pilha de Estéril Sul)');
+assert.deepEqual(defaultProject.structures.find((structure) => structure.id === '56'), pdeSul);
+const pdeEntry = appConfig.areasProjeto.find((area) => area.id === 'pde-sul');
+const pdeDxf = await fs.readFile(new URL(`../${pdeEntry.path}`, import.meta.url), 'utf8');
+const pdeGeometry = parseDxf(pdeDxf);
+assert.equal(pdeGeometry.entities.length, 1);
+const [pdeSolid] = pdeGeometry.entities;
+assert.equal(pdeSolid.closed, true);
+assert.equal(pdeSolid.points.length, 5532);
+const pdeAnchor = pdeSul.positions[0];
+assert.ok(pointInRing(pdeAnchor, pdeSolid.points.map(({ x, y }) => [x, y])), 'o marcador deve ficar dentro do sólido');
+const { x, y } = pdeAnchor;
+const innerPdeRing = [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1], [x - 1, y - 1]];
+assert.ok(areaIntersectsContours([pdeSolid], [{ polygons: [[innerPdeRing]] }]), 'um raio inteiramente dentro da PDE Sul precisa atingir o sólido');
+const pdeArea = defaultProject.areas.find((area) => area.catalogId === pdeEntry.id);
+assert.deepEqual(pdeArea.entities, [{ ...pdeSolid, structureId: 'structure-56', structureName: pdeSul.name }]);
 assert.equal(structureCatalog.structures.find((structure) => structure.id === '42')?.name, 'PILHA DE TOPSOIL');
 assert.equal(structureCatalog.structures.find((structure) => structure.id === '40')?.name, 'ACESSO PRINCIPAL');
 assert.ok(structureCatalog.structures.find((structure) => structure.id === '08')?.positions.length > 1, 'IDs compostos devem preservar posições repetidas');
@@ -466,7 +497,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.54/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.55/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -510,7 +541,7 @@ drawPointIcon(cardRecorder, 'card', {}, 14, 14, 28, { image: null, colors: appCo
 assert.ok(cardRecorder.calls.includes('strokeRect'), 'sem imagem, o cartão usa o mesmo contorno de reserva do croqui');
 assert.match(renderSource, /drawPointIcon\(ctx, kind, point, transform\.x\(point\), transform\.y\(point\), size, \{ image, colors \}\)/, 'os pontos de disparo e de cartões do croqui precisam usar a função compartilhada');
 assert.match(renderSource, /drawPointIcon\(ctx, 'blocking', point, transform\.x\(point\), transform\.y\(point\), size, \{ blockingIcon: icon \}\)/, 'os pontos de bloqueio do croqui precisam usar a função compartilhada');
-assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.54'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
+assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.55'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
 assert.match(appSource, /function paintPointIcon\(element, kind, point\) \{[\s\S]*drawPointIcon\(ctx, kind, point, center, center/, 'a lista de pontos precisa desenhar o ícone real do croqui');
 assert.doesNotMatch(appSource, /point-swatch/, 'o marcador genérico da lista de pontos foi substituído pelo ícone real');
 assert.match(appSource, /function structureThumbColor\(structure\) \{[\s\S]{0,120}colors\.red : colors\.blue/, 'a miniatura da estrutura usa o vermelho de EVACUAR e o azul de LIBERADO do croqui');

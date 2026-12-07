@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.54"
+    "version": "1.20.55"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -57,7 +57,8 @@
   "areasProjeto": [
     { "id": "evacuar", "label": "Áreas de evacuação", "path": "ÁREA DE INFLUÊNCIA/DXF/EVACUAR.dxf" },
     { "id": "liberado", "label": "Áreas liberadas", "path": "ÁREA DE INFLUÊNCIA/DXF/LIBERADO.dxf" },
-    { "id": "estruturas-proximas", "label": "Poligonais das estruturas próximas · fonte única", "path": "ESTRUTURAS PROXIMAS/Pligonais das Estruturas Proximas.dxf" }
+    { "id": "estruturas-proximas", "label": "Poligonais das estruturas próximas", "path": "ESTRUTURAS PROXIMAS/Pligonais das Estruturas Proximas.dxf" },
+    { "id": "pde-sul", "label": "PDE SUL (Pilha de Estéril Sul)", "path": "ESTRUTURAS PROXIMAS/pde-sul.dxf" }
   ],
   "report": {
     "canvasWidth": 1600,
