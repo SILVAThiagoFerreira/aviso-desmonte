@@ -28,7 +28,7 @@ O catálogo de estruturas em `data/structures.json` preserva os 54 códigos e no
 
 As áreas fechadas são desenhadas como diferença azul em relação à união dos raios e interseção vermelha com essa máscara. Assim, um mesmo sólido pode conter trecho azul fora do cerco e trecho vermelho dentro dele, sem alterar o contorno original.
 
-O catálogo inclui ainda a Portaria - G3 (55), vinculada à poligonal que contém o ponto de `Portaria G3.txt`, e a PDE SUL (Pilha de Estéril Sul) (56). O arquivo `ESTRUTURAS PROXIMAS/pde-sul.dxf` contém uma hachura sólida em planta com os 5.532 vértices do DXF da base rochosa, na cota 300 m.
+O catálogo inclui ainda a Portaria - G3 (55), vinculada à poligonal que contém o ponto de `Portaria G3.txt`, e a PILHA DE ESTÉRIL - SUL (56). O arquivo `ESTRUTURAS PROXIMAS/pde-sul.dxf` contém uma hachura sólida em planta com os 5.532 vértices do DXF da base rochosa, na cota 300 m.
 
 Os pontos de bloqueio são salvos como `{ x, y, label, color }`. O campo `color` é um hexadecimal `#rrggbb` escolhido de `report.blockingPointColors` no `config.json` entre as cores que se destacam do fundo sob o ícone (`report.blockingPointContrast`). Projetos anteriores sem o campo recebem cor ao serem importados, e todos os pontos são revalidados contra o fundo atual, com aviso ao usuário; uma cor com formato inválido interrompe a importação. A legenda numera os pontos de bloqueio pela ordem do array, usando `report.legend.blockingPointLabel` (`Ponto de Bloqueio #{number}`).
 

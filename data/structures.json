@@ -42,7 +42,7 @@
     },
     {
       "id": "02",
-      "name": "PILHA DE ESTÉRIL",
+      "name": "PILHA DE ESTÉRIL - NORTE",
       "statusFromPdf": "liberado",
       "worldX": 749162.791,
       "worldY": 8930933.114,
@@ -764,7 +764,7 @@
     },
     {
       "id": "56",
-      "name": "PDE SUL (Pilha de Estéril Sul)",
+      "name": "PILHA DE ESTÉRIL - SUL",
       "worldX": 749740.2583963503,
       "worldY": 8929148.955871314,
       "positions": [

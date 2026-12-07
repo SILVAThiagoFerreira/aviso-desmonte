@@ -751,7 +751,7 @@ function structureAtPoint(point, model, transform) {
   return matches.sort((a, b) => a.distance - b.distance)[0]?.name || '';
 }
 
-function firingPointLegendLabels(model, settings, transform) {
+export function firingPointLegendLabels(model, settings, transform) {
   const tags = settings?.firingPointStructureTags || [];
   const zones = settings?.firingPointZones || [];
   return (model.firingPoints || []).map((point) => {

@@ -3835,7 +3835,7 @@
           "closed": true,
           "layer": "0",
           "structureId": "structure-02",
-          "structureName": "PILHA DE ESTÉRIL"
+          "structureName": "PILHA DE ESTÉRIL - NORTE"
         },
         {
           "type": "polyline",
@@ -5305,7 +5305,7 @@
       "id": "project-area-pde-sul",
       "catalogId": "pde-sul",
       "name": "ESTRUTURAS PROXIMAS/pde-sul.dxf",
-      "label": "PDE SUL (Pilha de Estéril Sul)",
+      "label": "PILHA DE ESTÉRIL - SUL",
       "status": "liberado",
       "sourceType": "dxf",
       "unsupported": [],
@@ -10849,7 +10849,7 @@
           "closed": true,
           "layer": "PDE_SUL",
           "structureId": "structure-56",
-          "structureName": "PDE SUL (Pilha de Estéril Sul)"
+          "structureName": "PILHA DE ESTÉRIL - SUL"
         }
       ]
     }
@@ -11190,7 +11190,7 @@
     },
     {
       "id": "02",
-      "name": "PILHA DE ESTÉRIL",
+      "name": "PILHA DE ESTÉRIL - NORTE",
       "statusFromPdf": "liberado",
       "worldX": 749162.791,
       "worldY": 8930933.114,
@@ -11325,7 +11325,7 @@
           "closed": true,
           "layer": "0",
           "structureId": "structure-02",
-          "structureName": "PILHA DE ESTÉRIL"
+          "structureName": "PILHA DE ESTÉRIL - NORTE"
         }
       ]
     },
@@ -14608,7 +14608,7 @@
     },
     {
       "id": "56",
-      "name": "PDE SUL (Pilha de Estéril Sul)",
+      "name": "PILHA DE ESTÉRIL - SUL",
       "worldX": 749740.2583963503,
       "worldY": 8929148.955871314,
       "positions": [

@@ -5,7 +5,7 @@ import { parseDxf, parseGeoJson } from '../src/dxf.js';
 import { areaIntersectsContours, boundsOf, boundsOfContours, buildRadiusContours, dedupeEntities, differenceEntityWithContours, fitBoundsToAspect, flattenStringEntities, getStringEndpoints, intersectEntityWithContours, paddedBounds, pointInRing, pointIntersectsContours, stringsOverlap, unionContourPolygons } from '../src/geometry.js';
 import { safeFileName } from '../src/pdf.js';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, blockingPointLegendLabel, chooseBlockingPointColor, hasAdequateContrast, hexToRgb, isHexColor, pickBlockingPointColor, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from '../src/points.js';
-import { drawCardArrow, drawEntity, drawPointIcon, drawStringEntity, fitCanvasFontSize } from '../src/render.js';
+import { drawCardArrow, drawEntity, drawPointIcon, drawStringEntity, firingPointLegendLabels, fitCanvasFontSize } from '../src/render.js';
 import { clampZoom, validatePreviewZoomConfig, wheelZoomFactor } from '../src/preview-zoom.js';
 import { layoutStringThumbnail, stringThumbnailSvg } from '../src/string-thumbnail.js';
 import { placePopover } from '../src/point-popover.js';
@@ -75,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.55');
+assert.equal(appConfig.app.version, '1.20.56');
 assert.match(renderSource, /productionOverTopItems\(blastItems, colors\)\.forEach/, 'a produção sobreposta ao pré-corte precisa ser desenhada por cima dos contornos');
 assert.match(renderSource, /entity\.type !== 'circle' && \(entity\.points \|\| \[\]\)\.length >= 3\) pieces\.set\(entity/, 'polilinhas abertas do pré-corte precisam do recorte da produção, para a produção não ficar oculta');
 assert.match(appHtml, /id="fullscreenButton"/, 'o croqui precisa ter o botão de tela cheia');
@@ -312,7 +312,7 @@ assert.deepEqual(defaultStructurePolygons.filter(includesG3), [{
   structureName: 'Portaria - G3'
 }]);
 const pdeSul = structureCatalog.structures.find((structure) => structure.id === '56');
-assert.equal(pdeSul.name, 'PDE SUL (Pilha de Estéril Sul)');
+assert.equal(pdeSul.name, 'PILHA DE ESTÉRIL - SUL');
 assert.deepEqual(defaultProject.structures.find((structure) => structure.id === '56'), pdeSul);
 const pdeEntry = appConfig.areasProjeto.find((area) => area.id === 'pde-sul');
 const pdeDxf = await fs.readFile(new URL(`../${pdeEntry.path}`, import.meta.url), 'utf8');
@@ -328,6 +328,19 @@ const innerPdeRing = [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y 
 assert.ok(areaIntersectsContours([pdeSolid], [{ polygons: [[innerPdeRing]] }]), 'um raio inteiramente dentro da PDE Sul precisa atingir o sólido');
 const pdeArea = defaultProject.areas.find((area) => area.catalogId === pdeEntry.id);
 assert.deepEqual(pdeArea.entities, [{ ...pdeSolid, structureId: 'structure-56', structureName: pdeSul.name }]);
+const pdeNorte = structureCatalog.structures.find((structure) => structure.id === '02');
+assert.equal(pdeNorte.name, 'PILHA DE ESTÉRIL - NORTE');
+assert.equal(defaultProject.structures.find((structure) => structure.id === '02')?.name, pdeNorte.name);
+const northArea = defaultStructurePolygons.find((entity) => entity.structureId === 'structure-02');
+assert.equal(northArea.structureName, pdeNorte.name);
+assert.deepEqual(firingPointLegendLabels({
+  firingPoints: [northArea.points[0], pdeAnchor],
+  structures: [pdeNorte, pdeSul],
+  areas: [{ entities: [northArea] }, pdeArea],
+}, appConfig.report.legend, { scale: 1 }), [
+  'PONTO DE DISPARO (PDE NORTE)',
+  'PONTO DE DISPARO (PDE SUL)',
+]);
 assert.equal(structureCatalog.structures.find((structure) => structure.id === '42')?.name, 'PILHA DE TOPSOIL');
 assert.equal(structureCatalog.structures.find((structure) => structure.id === '40')?.name, 'ACESSO PRINCIPAL');
 assert.ok(structureCatalog.structures.find((structure) => structure.id === '08')?.positions.length > 1, 'IDs compostos devem preservar posições repetidas');
@@ -497,7 +510,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.55/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.56/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -541,7 +554,7 @@ drawPointIcon(cardRecorder, 'card', {}, 14, 14, 28, { image: null, colors: appCo
 assert.ok(cardRecorder.calls.includes('strokeRect'), 'sem imagem, o cartão usa o mesmo contorno de reserva do croqui');
 assert.match(renderSource, /drawPointIcon\(ctx, kind, point, transform\.x\(point\), transform\.y\(point\), size, \{ image, colors \}\)/, 'os pontos de disparo e de cartões do croqui precisam usar a função compartilhada');
 assert.match(renderSource, /drawPointIcon\(ctx, 'blocking', point, transform\.x\(point\), transform\.y\(point\), size, \{ blockingIcon: icon \}\)/, 'os pontos de bloqueio do croqui precisam usar a função compartilhada');
-assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.55'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
+assert.match(appSource, /import \{[^}]*drawPointIcon[^}]*\} from '\.\/src\/render\.js\?v=1\.20\.56'/, 'o croqui e a lista precisam compartilhar o desenho do ponto, com o cache-busting atual');
 assert.match(appSource, /function paintPointIcon\(element, kind, point\) \{[\s\S]*drawPointIcon\(ctx, kind, point, center, center/, 'a lista de pontos precisa desenhar o ícone real do croqui');
 assert.doesNotMatch(appSource, /point-swatch/, 'o marcador genérico da lista de pontos foi substituído pelo ícone real');
 assert.match(appSource, /function structureThumbColor\(structure\) \{[\s\S]{0,120}colors\.red : colors\.blue/, 'a miniatura da estrutura usa o vermelho de EVACUAR e o azul de LIBERADO do croqui');

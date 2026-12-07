@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.55"
+    "version": "1.20.56"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -58,7 +58,7 @@
     { "id": "evacuar", "label": "Áreas de evacuação", "path": "ÁREA DE INFLUÊNCIA/DXF/EVACUAR.dxf" },
     { "id": "liberado", "label": "Áreas liberadas", "path": "ÁREA DE INFLUÊNCIA/DXF/LIBERADO.dxf" },
     { "id": "estruturas-proximas", "label": "Poligonais das estruturas próximas", "path": "ESTRUTURAS PROXIMAS/Pligonais das Estruturas Proximas.dxf" },
-    { "id": "pde-sul", "label": "PDE SUL (Pilha de Estéril Sul)", "path": "ESTRUTURAS PROXIMAS/pde-sul.dxf" }
+    { "id": "pde-sul", "label": "PILHA DE ESTÉRIL - SUL", "path": "ESTRUTURAS PROXIMAS/pde-sul.dxf" }
   ],
   "report": {
     "canvasWidth": 1600,
@@ -116,6 +116,8 @@
       "interdictedDefaultLabel": "INTERDITADO",
       "firingPointStructureTags": [
         { "match": "OXIDADO", "tag": "PDO" },
+        { "match": "PDE SUL", "tag": "PDE SUL" },
+        { "match": "ESTÉRIL - SUL", "tag": "PDE SUL" },
         { "match": "ESTERIL", "tag": "PDE NORTE" }
       ]
     },
