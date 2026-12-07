@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.57"
+    "version": "1.20.58"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -50,6 +50,7 @@
     { "id": "pde-sul-20261201", "label": "PDE Sul reduzida · 01/12/2026", "path": "ORTOMOSAICO/20261201_pde sul.tif" },
     { "id": "estoque-20261201", "label": "Estoque reduzido · 01/12/2026", "path": "ORTOMOSAICO/20261201_Estoque_Reduzido.tif" }
   ],
+  "orthomosaicDecode": { "maxSidePx": 2133 },
   "poligonaisProjeto": [
     { "id": "r030826", "label": "r030826 · 3 entidades", "path": "POLIGONAIS/r030826.dxf" },
     { "id": "holes-pp440826", "label": "holes-string-PP440826", "path": "POLIGONAIS/holes-string-PP440826.dxf" }

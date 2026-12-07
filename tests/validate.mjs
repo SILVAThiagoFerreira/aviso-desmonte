@@ -75,7 +75,7 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.57');
+assert.equal(appConfig.app.version, '1.20.58');
 assert.match(renderSource, /productionOverTopItems\(blastItems, colors\)\.forEach/, 'a produção sobreposta ao pré-corte precisa ser desenhada por cima dos contornos');
 assert.match(renderSource, /entity\.type !== 'circle' && \(entity\.points \|\| \[\]\)\.length >= 3\) pieces\.set\(entity/, 'polilinhas abertas do pré-corte precisam do recorte da produção, para a produção não ficar oculta');
 assert.match(appHtml, /id="fullscreenButton"/, 'o croqui precisa ter o botão de tela cheia');
@@ -196,6 +196,17 @@ assert.equal(appConfig.defaultPreset.structurePointsSource.dxf, 'ESTRUTURAS PROX
 assert.equal(appConfig.areasProjeto.find((area) => area.id === 'estruturas-proximas')?.path, 'ESTRUTURAS PROXIMAS/Pligonais das Estruturas Proximas.dxf');
 assert.equal(appConfig.ortomosaicos.length, 4, 'o catálogo deve conter o GeoTIFF principal e os três ortomosaicos atuais');
 for (const ortho of appConfig.ortomosaicos) assert.ok((await fs.stat(new URL(`../${ortho.path}`, import.meta.url))).size > 0, `o ortomosaico ${ortho.path} precisa existir`);
+assert.ok(Number.isInteger(appConfig.orthomosaicDecode?.maxSidePx) && appConfig.orthomosaicDecode.maxSidePx > 0, 'config.json precisa de orthomosaicDecode.maxSidePx inteiro positivo');
+assert.equal(appConfig.orthomosaicDecode.maxSidePx, Math.round(appConfig.report.map.height * appConfig.report.outputScale), 'o lado de leitura dos ortomosaicos deve igualar o lado maior impresso do mapa (altura × outputScale)');
+assert.match(appSource, /Promise\.all\(entries\.map\(async \(item\)/, 'os ortomosaicos do catálogo precisam ser lidos em paralelo');
+{
+  const { chooseDecodeLevel } = await import('../src/geotiff.js');
+  const levels = [{ width: 2667, height: 3970 }, { width: 1334, height: 1985 }, { width: 667, height: 993 }];
+  assert.equal(chooseDecodeLevel(levels, 2133), 0, 'nível menor que o tamanho impresso não pode ser usado');
+  assert.equal(chooseDecodeLevel(levels, 1985), 1, 'o menor overview que atende o lado pedido deve ser escolhido');
+  assert.equal(chooseDecodeLevel(levels, 500), 2, 'com lado pedido pequeno, o menor overview é escolhido');
+  assert.equal(chooseDecodeLevel([{ width: 2783, height: 4861 }, { width: 1391, height: 2430 }], 2133), 1, 'Estoque deve ler o overview de 2430 px, que ainda cobre a impressão');
+}
 assert.match(appHtml, /id="exportProjectButton"/);
 assert.match(appHtml, /id="blastNumber"/);
 assert.match(appHtml, /id="noticeImageButton"/);
@@ -510,7 +521,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.57/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.58/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);

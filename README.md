@@ -38,7 +38,7 @@ python -m http.server 8000
 node tests/validate.mjs
 ```
 
-O arquivo `app.js` orquestra a interface. A leitura/validação de DXF e GeoJSON está em `src/dxf.js`, a conversão de furos do OPIT em contornos em `src/holes.js`, a leitura de GeoTIFF em `src/geotiff.js`, as regras geométricas em `src/geometry.js`, a composição da prancha em `src/render.js` e a exportação em `src/pdf.js`.
+O arquivo `app.js` orquestra a interface. A leitura/validação de DXF e GeoJSON está em `src/dxf.js`, a conversão de furos do OPIT em contornos em `src/holes.js`, a leitura de GeoTIFF em `src/geotiff.js` (com o nível de resolução definido em `orthomosaicDecode.maxSidePx` do `config.json`, padrão 2133 px = lado maior impresso do mapa, e leitura em paralelo dos ortomosaicos do catálogo), as regras geométricas em `src/geometry.js`, a composição da prancha em `src/render.js` e a exportação em `src/pdf.js`.
 
 ## Referência
 
