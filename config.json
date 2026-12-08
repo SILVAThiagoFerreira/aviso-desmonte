@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.62"
+    "version": "1.20.63"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -43,10 +43,10 @@
       "debounceMs": 300,
       "separator": " · ",
       "lastLabel": "Último Nº na planilha",
-      "emptyLabel": "Nenhum Nº do dia gravado na planilha",
+      "emptyLabel": "Nenhum Nº gravado na planilha",
       "loadingLabel": "Lendo o Nº do dia na planilha…",
       "savingLabel": "Gravando o Nº do dia na planilha…",
-      "readErrorLabel": "Nº do dia não lido da planilha",
+      "readErrorLabel": "Não lido da planilha",
       "errorLabel": "Nº do dia não gravado",
       "invalidLabel": "Nº do dia inválido: use um número inteiro entre {min} e {max}. Nada foi gravado."
     }

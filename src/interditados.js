@@ -3,7 +3,7 @@
 // Qualquer registro inválido gera erro com a linha ou o campo, nunca é ignorado nem trocado por valor padrão.
 
 export const INTERDITADOS_SHEET_HEADERS = ['id', 'nome', 'x', 'y', 'atualizado_em'];
-export const DIA_DESMONTE_REPUBLISH_MESSAGE = 'a planilha não devolveu o Nº do dia: republique backend/Interditados.gs no Apps Script (Gerenciar implantações > editar > Nova versão).';
+export const DIA_DESMONTE_REPUBLISH_MESSAGE = 'republique o Apps Script (backend/Interditados.gs)';
 const NAME_MAX_FALLBACK = 70;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

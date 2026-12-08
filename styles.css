@@ -110,6 +110,7 @@ button { cursor: pointer; }
 .admin-tools-heading strong { display: block; margin-top: 4px; color: var(--ink); font-size: 12px; }
 .save-state { color: var(--green); font: 600 9px 'IBM Plex Mono', monospace; text-align: right; }
 .save-state.dirty { color: var(--red); }
+#blastNumberSyncState { display: block; font: 500 11px/1.35 'IBM Plex Mono', monospace; text-align: left; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 10px; }
 .admin-actions .text-button { margin-top: 0; }
 .area-list, .string-list { display: grid; gap: 8px; margin-top: 11px; }

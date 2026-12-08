@@ -4,9 +4,9 @@ import { decodeGeoTiff } from './src/geotiff.js?v=1.20.60';
 import { loadOrthoSource } from './src/ortho-source.js?v=1.20.60';
 import { PROJECT_CRS } from './src/crs.js';
 import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.60';
-import { DIA_DESMONTE_REPUBLISH_MESSAGE, buildDiaDesmonteSaveBody, formatDiaDesmonteSummary, interditadosSetupProblem, isSameDiaDesmonte, newInterditadoId, newSaveId, parseDiaDesmonteNumber, parseDiaDesmontePayload, parseInterditadosPayload, resolveDiaDesmonteFill, serializeInterditadosPoints, validateDiaDesmonteConfig, validateInterditadosConfig } from './src/interditados.js?v=1.20.62';
+import { DIA_DESMONTE_REPUBLISH_MESSAGE, buildDiaDesmonteSaveBody, formatDiaDesmonteSummary, interditadosSetupProblem, isSameDiaDesmonte, newInterditadoId, newSaveId, parseDiaDesmonteNumber, parseDiaDesmontePayload, parseInterditadosPayload, resolveDiaDesmonteFill, serializeInterditadosPoints, validateDiaDesmonteConfig, validateInterditadosConfig } from './src/interditados.js?v=1.20.63';
 import { assignSpecificRadiusColors, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from './src/specific-radius.js?v=1.20.37';
-import { assignFiringPointIdentity, assignMissingBlockingPointColors, pointKindAllowsDrag, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.62';
+import { assignFiringPointIdentity, assignMissingBlockingPointColors, pointKindAllowsDrag, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.63';
 import { downloadReportPdf, reportPdfBytes, safeFileName } from './src/pdf.js?v=1.20.61';
 import { buildZip } from './src/zip.js?v=1.20.61';
 import { exportPackageNames, validateExportPackageConfig } from './src/export-package.js?v=1.20.61';
@@ -314,13 +314,14 @@ function renderDiaDesmonteStatus(kind, detail = '') {
   const config = diaDesmonteConfig(); if (!config) return;
   const summary = formatDiaDesmonteSummary(state.diaDesmonteSaved, config);
   const lastText = summary ? `${config.lastLabel}: ${summary}` : config.emptyLabel;
+  const sentence = String(detail).replace(/[.\s]+$/, '');
   const messages = {
     loading: config.loadingLabel,
     saving: config.savingLabel,
     saved: lastText,
     invalid: `${detail} ${lastText}`,
-    readError: `${config.readErrorLabel}: ${detail}. ${lastText}`,
-    error: `${config.errorLabel}: ${detail}. ${lastText}`,
+    readError: `${config.readErrorLabel}: ${sentence}. ${lastText}`,
+    error: `${config.errorLabel}: ${sentence}. ${lastText}`,
   };
   setDiaDesmonteStatus(kind, messages[kind] || lastText);
 }
