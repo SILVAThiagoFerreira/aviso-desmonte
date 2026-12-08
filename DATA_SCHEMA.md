@@ -33,3 +33,16 @@ O catálogo inclui ainda a Portaria - G3 (55), vinculada à poligonal que conté
 Os pontos de bloqueio são salvos como `{ x, y, label, color }`. O campo `color` é um hexadecimal `#rrggbb` escolhido de `report.blockingPointColors` no `config.json` entre as cores que se destacam do fundo sob o ícone (`report.blockingPointContrast`). Projetos anteriores sem o campo recebem cor ao serem importados, e todos os pontos são revalidados contra o fundo atual, com aviso ao usuário; uma cor com formato inválido interrompe a importação. A legenda numera os pontos de bloqueio pela ordem do array, usando `report.legend.blockingPointLabel` (`Ponto de Bloqueio #{number}`).
 
 Fonte externa: os interditados (v1.20.38) vêm da planilha do Google Drive, não do arquivo de projeto. Aba `INTERDITADOS` (criada pelo `backend/Interditados.gs`), uma linha por ponto, cabeçalho na linha 1: `id` (texto único, estável), `nome` (texto, até 70 caracteres, aparece na legenda), `x` e `y` (números, coordenadas do projeto como em `points`), `atualizado_em` (data ISO gravada pelo backend). A leitura é `GET <interditados.endpoint>?action=getInterditados` (JSONP), que responde `{ ok, points[{ id, label, x, y }], savedAt, lastSaveId }`. A gravação é `POST` de formulário com `payload` = `{ action: 'saveInterditados', token, saveId, points[] }`: regrava a lista inteira e guarda `saveId` para confirmação. Linha com id, nome, x ou y inválidos interrompe a leitura com o número da linha. Os interditados não entram no arquivo de projeto e não são apagados por "Limpar".
+
+## Pacote ZIP (v1.20.61)
+
+Saída, não fonte de dados. O botão `Baixar ZIP` grava um ZIP sem compressão com quatro arquivos. Os nomes vêm de `exportPackage` no `config.json`; `{id}` é o número do dia de desmonte e a data (por exemplo `58-2026-08-04`), ou só a data sem número, ou `sem-data` sem data.
+
+| id | Arquivo | Conteúdo |
+| --- | --- | --- |
+| `aviso-pdf` | `aviso-desmonte-aviso-{id}.pdf` | Prancha em PDF de uma página, a mesma de `Gerar aviso em PDF`. |
+| `croqui-png` | `aviso-desmonte-croqui-{id}.png` | Prancha completa em PNG a 3× (4800 × 4536 px com `report.canvasWidth` 1600 e `report.canvasHeight` 1512). |
+| `tabela-png` | `aviso-desmonte-tabela-{id}.png` | Canvas `#noticeCanvas` em PNG, com `report.outputScale` (2313 × 375 px com a configuração atual; a largura cresce se o texto das regiões exigir). |
+| `projeto-json` | `aviso-desmonte-projeto-{id}.json` | Arquivo de projeto `aviso-desmonte-project`, versão 1, igual a `Exportar arquivo de projeto`. |
+
+ZIP `aviso-desmonte-pacote-{id}.zip`: método 0 (STORE), CRC-32 em cada entrada, nomes UTF-8 com flag bit 11, data de modificação do momento da geração, sem ZIP64 (até 4 GiB e 65.535 entradas).

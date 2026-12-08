@@ -4,6 +4,8 @@ import vm from 'node:vm';
 import { parseDxf, parseGeoJson } from '../src/dxf.js';
 import { areaIntersectsContours, boundsOf, boundsOfContours, buildRadiusContours, dedupeEntities, differenceEntityWithContours, fitBoundsToAspect, flattenStringEntities, getStringEndpoints, intersectEntityWithContours, paddedBounds, pointInRing, pointIntersectsContours, stringsOverlap, unionContourPolygons } from '../src/geometry.js';
 import { safeFileName } from '../src/pdf.js';
+import { buildZip, crc32, dosDateTime } from '../src/zip.js';
+import { exportPackageNames, validateExportPackageConfig } from '../src/export-package.js';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, blockingPointLegendLabel, chooseBlockingPointColor, hasAdequateContrast, hexToRgb, isHexColor, pickBlockingPointColor, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from '../src/points.js';
 import { drawCardArrow, drawEntity, drawPointIcon, drawStringEntity, firingPointLegendLabels, fitCanvasFontSize } from '../src/render.js';
 import { clampZoom, validatePreviewZoomConfig, wheelZoomFactor } from '../src/preview-zoom.js';
@@ -75,9 +77,9 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.60');
+assert.equal(appConfig.app.version, '1.20.61');
 assert.match(appSource, /import \{ loadOrthoSource \} from '\.\/src\/ortho-source\.js\?v=1\.20\.60'/, 'o app precisa importar o carregador de ortomosaicos da versão atual');
-assert.match(appHtml, /app\.js\?v=1\.20\.60/, 'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.61/, 'o index precisa carregar o app.js da versão atual');
 assert.match(renderSource, /Todos devem permanecer abrigados abaixo de área coberta \(telhado sobreposto\) até que a mina seja liberada pela equipe de desmonte\./, 'a observação do aviso precisa usar a redação atual de abrigo sob área coberta');
 assert.doesNotMatch(renderSource, /⚠/, 'o cabeçalho OBSERVAÇÕES usa ícone vetorial, não o caractere ⚠ (emoji com glifo irregular)');
 assert.match(renderSource, /drawWarningHeader\(ctx, 'OBSERVAÇÕES', x \+ w \/ 2, obsY \+ 21, warningIcon\);/, 'o cabeçalho OBSERVAÇÕES precisa desenhar os ícones de alerta do config');
@@ -527,7 +529,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.60/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.61/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -1050,5 +1052,122 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(interditadosGs, /saveInterditados/, 'o backend precisa aceitar a ação de gravação usada pelo app');
   assert.match(interditadosGs, /getInterditados/, 'o backend precisa responder a leitura usada pelo app');
   assert.match(interditadosGs, /'Linha ' \+ line/, 'o backend precisa informar a linha ao encontrar dado inválido');
+}
+// Pacote ZIP (v1.20.61): ZIP STORE montado à mão (src/zip.js), nomes e validação de exportPackage (src/export-package.js) e ligação do botão.
+{
+  // Leitor independente do ZIP gravado: confere assinaturas, flags, CRC-32, nomes UTF-8, tamanhos e offsets.
+  const readZip = (bytes) => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const end = bytes.length - 22;
+    assert.equal(view.getUint32(end, true), 0x06054b50, 'o ZIP precisa terminar com o fim do diretório central (EOCD)');
+    const count = view.getUint16(end + 10, true);
+    const centralSize = view.getUint32(end + 12, true);
+    const centralOffset = view.getUint32(end + 16, true);
+    assert.equal(view.getUint16(end + 8, true), count, 'o EOCD precisa listar todas as entradas');
+    assert.equal(centralOffset + centralSize, end, 'o diretório central precisa terminar onde começa o EOCD');
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const entries = [];
+    let pos = centralOffset;
+    for (let index = 0; index < count; index += 1) {
+      assert.equal(view.getUint32(pos, true), 0x02014b50, 'cada entrada do diretório central começa com a assinatura 0x02014b50');
+      const flags = view.getUint16(pos + 8, true);
+      const method = view.getUint16(pos + 10, true);
+      const crc = view.getUint32(pos + 16, true);
+      const compressedSize = view.getUint32(pos + 20, true);
+      const size = view.getUint32(pos + 24, true);
+      const nameLength = view.getUint16(pos + 28, true);
+      const localOffset = view.getUint32(pos + 42, true);
+      const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLength));
+      assert.equal(view.getUint32(localOffset, true), 0x04034b50, `${name}: o cabeçalho local precisa da assinatura 0x04034b50`);
+      assert.equal(view.getUint16(localOffset + 26, true), nameLength, `${name}: o tamanho do nome no cabeçalho local precisa bater`);
+      assert.equal(decoder.decode(bytes.subarray(localOffset + 30, localOffset + 30 + nameLength)), name, `${name}: o nome no cabeçalho local precisa bater`);
+      assert.equal(view.getUint32(localOffset + 14, true), crc, `${name}: o CRC do cabeçalho local precisa bater com o diretório central`);
+      const dataStart = localOffset + 30 + nameLength;
+      entries.push({ name, flags, method, crc, size, compressedSize, time: view.getUint16(localOffset + 10, true), date: view.getUint16(localOffset + 12, true), data: bytes.slice(dataStart, dataStart + compressedSize) });
+      pos += 46 + nameLength;
+    }
+    assert.equal(pos, end, 'o diretório central precisa ocupar exatamente o espaço declarado');
+    return entries;
+  };
+
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926, 'o CRC-32 de "123456789" precisa ser 0xCBF43926');
+  assert.equal(crc32(new Uint8Array(0)), 0, 'o CRC-32 de dados vazios é zero');
+  const pdfBytes = new TextEncoder().encode('%PDF-1.4 teste do pacote');
+  const pngBytes = Uint8Array.from({ length: 300 }, (_, index) => (index * 37) % 256);
+  const modifiedAt = new Date(2026, 11, 8, 10, 30, 14);
+  const zipBytes = buildZip([{ name: 'aviso-desmonte-aviso-58-2026-08-04.pdf', data: pdfBytes }, { name: 'relatório-ação-é.png', data: pngBytes }], { modifiedAt });
+  const zipEntries = readZip(zipBytes);
+  assert.deepEqual(zipEntries.map((entry) => entry.name), ['aviso-desmonte-aviso-58-2026-08-04.pdf', 'relatório-ação-é.png'], 'os nomes precisam sair em UTF-8 sem perda');
+  assert.ok(zipEntries.every((entry) => (entry.flags & 0x0800) === 0x0800), 'nomes UTF-8 precisam marcar a flag bit 11');
+  assert.ok(zipEntries.every((entry) => entry.method === 0), 'o método precisa ser STORE (0)');
+  assert.deepEqual(zipEntries.map((entry) => entry.size), [pdfBytes.length, pngBytes.length], 'o tamanho original de cada entrada precisa bater com os dados');
+  assert.deepEqual(zipEntries.map((entry) => entry.compressedSize), [pdfBytes.length, pngBytes.length], 'STORE grava o mesmo tamanho nos dois campos');
+  assert.deepEqual(zipEntries.map((entry) => entry.crc), [crc32(pdfBytes), crc32(pngBytes)], 'o CRC-32 de cada entrada precisa bater com os dados');
+  assert.deepEqual(zipEntries[0].data, pdfBytes, 'o PDF precisa sair byte a byte igual');
+  assert.deepEqual(zipEntries[1].data, pngBytes, 'o PNG precisa sair byte a byte igual');
+  assert.deepEqual(dosDateTime(modifiedAt), { time: (10 << 11) | (30 << 5) | 7, date: ((2026 - 1980) << 9) | (12 << 5) | 8 }, 'data e hora MS-DOS precisam refletir o momento da geração (segundos em passos de 2)');
+  assert.ok(zipEntries.every((entry) => entry.time === dosDateTime(modifiedAt).time && entry.date === dosDateTime(modifiedAt).date), 'todas as entradas trazem a mesma data de modificação');
+  const emptyZip = buildZip([{ name: 'vazio.json', data: new Uint8Array(0) }]);
+  assert.equal(emptyZip.length, 30 + 10 + 46 + 10 + 22, 'uma entrada vazia ocupa cabeçalho local, diretório central com o nome de 10 bytes e o fim do diretório');
+  assert.deepEqual(readZip(emptyZip).map((entry) => [entry.name, entry.size, entry.crc]), [['vazio.json', 0, 0]], 'entrada vazia precisa ter tamanho e CRC zero');
+  assert.throws(() => buildZip([{ name: 'a.pdf', data: pdfBytes }, { name: 'a.pdf', data: pngBytes }]), /Nome repetido/, 'nomes repetidos não podem entrar no ZIP');
+  assert.throws(() => buildZip([{ name: '../a.pdf', data: pdfBytes }]), /inválido/, 'caminhos com .. não podem entrar no ZIP');
+  assert.throws(() => buildZip([{ name: 'pasta\\a.pdf', data: pdfBytes }]), /inválido/, 'contrabarra não é separador de caminho no ZIP');
+  assert.throws(() => buildZip([{ name: 'a.pdf', data: [1, 2, 3] }]), /Uint8Array/, 'os dados precisam ser bytes');
+  assert.throws(() => buildZip([]), /ao menos uma entrada/, 'ZIP vazio é recusado');
+  assert.throws(() => buildZip([{ name: '', data: pdfBytes }]), /sem nome/, 'entrada sem nome é recusada');
+  assert.throws(() => buildZip([{ name: 'a.pdf', data: pdfBytes }], { modifiedAt: new Date('x') }), /data de modificação/, 'data de modificação inválida é recusada');
+
+  // Bloco exportPackage do config.json: rótulos, nomes e falha alta quando faltar algo.
+  const exportConfig = appConfig.exportPackage;
+  assert.doesNotThrow(() => validateExportPackageConfig(exportConfig), 'o bloco exportPackage do config.json precisa ser válido');
+  assert.ok(exportConfig.buttonLabel.trim() && exportConfig.buttonTitle.trim() && exportConfig.busyLabel.trim(), 'rótulos e dica do botão do ZIP não podem ficar vazios');
+  const withEntry = (index, patch) => ({ ...exportConfig, entries: exportConfig.entries.map((entry, position) => (position === index ? { ...entry, ...patch } : entry)) });
+  assert.throws(() => validateExportPackageConfig(undefined), /exportPackage precisa estar configurado/, 'sem o bloco exportPackage o app não inicia');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, buttonLabel: '   ' }), /buttonLabel/, 'rótulo vazio do botão é recusado');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, busyLabel: '' }), /busyLabel/, 'rótulo de espera vazio é recusado');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, zipNameTemplate: 'pacote-{id}.rar' }), /\.zip/, 'o ZIP precisa terminar em .zip');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, zipNameTemplate: 'pacote.zip' }), /marcador \{id\}/, 'sem {id} o nome não identifica a execução');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, idFallback: 'Sem Data' }), /idFallback/, 'o fallback do nome precisa ser um nome seguro');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, entries: exportConfig.entries.slice(0, 3) }), /exatamente 4/, 'faltar um dos quatro arquivos é erro alto');
+  assert.throws(() => validateExportPackageConfig({ ...exportConfig, entries: exportConfig.entries.map((entry) => ({ ...entry, id: 'aviso-pdf' })) }), /exatamente uma entrada com id/, 'identificador repetido é recusado');
+  assert.throws(() => validateExportPackageConfig(withEntry(0, { nameTemplate: 'aviso-{id}.png' })), /terminar em \.pdf/, 'a extensão do nome precisa corresponder ao arquivo');
+  assert.throws(() => validateExportPackageConfig(withEntry(0, { nameTemplate: 'aviso-{id}-{hora}.pdf' })), /apenas o marcador/, 'marcador desconhecido é recusado');
+  assert.throws(() => validateExportPackageConfig(withEntry(0, { nameTemplate: 'pasta/aviso-{id}.pdf' })), /barras/, 'o nome do arquivo não pode trazer pasta');
+  assert.throws(() => validateExportPackageConfig(withEntry(1, { nameTemplate: exportConfig.entries[2].nameTemplate })), /repetir nomes/, 'dois arquivos não podem ter o mesmo nome');
+  const names = exportPackageNames(exportConfig, { blastNumber: '58', date: '2026-08-04' });
+  assert.equal(names.zipName, 'aviso-desmonte-pacote-58-2026-08-04.zip', 'o ZIP leva o número do dia e a data');
+  assert.deepEqual(names.files, [
+    { id: 'aviso-pdf', name: 'aviso-desmonte-aviso-58-2026-08-04.pdf' },
+    { id: 'croqui-png', name: 'aviso-desmonte-croqui-58-2026-08-04.png' },
+    { id: 'tabela-png', name: 'aviso-desmonte-tabela-58-2026-08-04.png' },
+    { id: 'projeto-json', name: 'aviso-desmonte-projeto-58-2026-08-04.json' },
+  ], 'os quatro nomes internos vêm do config.json');
+  assert.equal(new Set([names.zipName, ...names.files.map((file) => file.name)]).size, 5, 'nenhum nome pode repetir');
+  assert.equal(exportPackageNames(exportConfig, { blastNumber: '', date: '2026-08-04' }).zipName, 'aviso-desmonte-pacote-2026-08-04.zip', 'sem número do dia, o nome traz só a data');
+  assert.equal(exportPackageNames(exportConfig, { blastNumber: ' ', date: '' }).zipName, 'aviso-desmonte-pacote-sem-data.zip', 'sem número e sem data, usa o fallback');
+  assert.equal(names.files[1].name, `${safeFileName('aviso-desmonte-croqui-58-2026-08-04')}.png`, 'o croqui do pacote recebe o mesmo nome do PNG avulso');
+
+  // Ligação: botão na barra de exportação, rótulo vindo do config, PDF e PNG das mesmas funções, ZIP só depois de montado.
+  const pdfSource = await fs.readFile(new URL('../src/pdf.js', import.meta.url), 'utf8');
+  assert.match(appHtml, /id="exportPackageButton"/, 'o botão Baixar ZIP precisa estar na barra de exportação');
+  assert.ok(appHtml.indexOf('id="exportReportPngButton"') < appHtml.indexOf('id="exportPackageButton"') && appHtml.indexOf('id="exportPackageButton"') < appHtml.indexOf('id="pdfButton"'), 'o botão do ZIP fica entre a exportação do croqui e o Gerar aviso em PDF');
+  assert.doesNotMatch(appHtml, /Baixar ZIP/, 'o rótulo do botão não pode ficar fixo no HTML: vem do config.json');
+  assert.doesNotMatch(appSource, /Baixar ZIP \(4 arquivos\)/, 'o rótulo do botão não pode ficar fixo no app.js');
+  assert.match(appSource, /\$\('exportPackageButton'\)\.addEventListener\('click', downloadExportPackage\)/, 'app.js precisa ligar o botão ao pacote');
+  assert.match(appSource, /import \{ buildZip \} from '\.\/src\/zip\.js\?v=1\.20\.61'/, 'o app precisa importar o ZIP com o cache-busting da versão atual');
+  assert.match(appSource, /import \{ exportPackageNames, validateExportPackageConfig \} from '\.\/src\/export-package\.js\?v=1\.20\.61'/, 'o app precisa importar os nomes do pacote com o cache-busting da versão atual');
+  assert.match(appSource, /import \{ downloadReportPdf, reportPdfBytes, safeFileName \} from '\.\/src\/pdf\.js\?v=1\.20\.61'/, 'o app precisa importar o PDF com o cache-busting da versão atual');
+  assert.match(appSource, /validateExportPackageConfig\(state\.config\.exportPackage\);/, 'o bloco exportPackage precisa ser validado ao iniciar');
+  assert.match(appSource, /textContent = config\.buttonLabel/, 'o rótulo do botão precisa vir do config.json');
+  assert.match(appSource, /reportPdfBytes\(\$\('reportCanvas'\), model\(\), state\.config\)/, 'o PDF do pacote precisa vir do mesmo canvas e modelo do botão Gerar aviso em PDF');
+  assert.match(pdfSource, /function buildReportPdf\(canvas, metadata, config\) \{/, 'o PDF precisa ser montado por uma função única');
+  assert.match(pdfSource, /export function reportPdfBytes\(canvas, metadata, config\) \{\n  return new Uint8Array\(buildReportPdf\(canvas, metadata, config\)\.output\('arraybuffer'\)\);/, 'os bytes do PDF do pacote vêm da mesma montagem');
+  assert.match(appSource, /addEntry\('croqui-png', async \(\) => \{ const \{ blob \} = await renderReportPng\(REPORT_PNG_EXPORT_SCALE\)/, 'o croqui do pacote precisa ser a mesma prancha do PNG a 3×');
+  assert.match(appSource, /addEntry\('tabela-png', \(\) => pngBytesFromCanvas\(\$\('noticeCanvas'\)\)\)/, 'a tabela do pacote precisa ser o canvas #noticeCanvas');
+  assert.match(appSource, /addEntry\('projeto-json', async \(\) => new TextEncoder\(\)\.encode\(projectFileText\(\)\)\)/, 'o JSON do pacote precisa ser o arquivo de projeto');
+  assert.ok(appSource.indexOf('const zipBytes = buildZip(') < appSource.indexOf('link.download = names.zipName'), 'o ZIP só é baixado depois de montado por completo');
+  assert.match(appSource, /nenhum arquivo foi baixado/, 'a falha precisa avisar na tela que nada foi baixado');
+  assert.match(appSource, /console\.error\('\[Baixar ZIP\] Nenhum arquivo foi baixado\.'/, 'a falha precisa ser registrada no console');
 }
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);

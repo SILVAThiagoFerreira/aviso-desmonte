@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.60"
+    "version": "1.20.61"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -170,5 +170,18 @@
     "maxDxfBytes": 50000000,
     "maxAreaFiles": 40,
     "maxLabelLength": 70
+  },
+  "exportPackage": {
+    "buttonLabel": "Baixar ZIP (4 arquivos)",
+    "buttonTitle": "Baixa um único ZIP com o aviso em PDF, o croqui em PNG, a tabela do aviso em PNG e o arquivo de projeto. Se um arquivo falhar, nada é baixado.",
+    "busyLabel": "Gerando ZIP…",
+    "idFallback": "sem-data",
+    "zipNameTemplate": "aviso-desmonte-pacote-{id}.zip",
+    "entries": [
+      { "id": "aviso-pdf", "nameTemplate": "aviso-desmonte-aviso-{id}.pdf" },
+      { "id": "croqui-png", "nameTemplate": "aviso-desmonte-croqui-{id}.png" },
+      { "id": "tabela-png", "nameTemplate": "aviso-desmonte-tabela-{id}.png" },
+      { "id": "projeto-json", "nameTemplate": "aviso-desmonte-projeto-{id}.json" }
+    ]
   }
 }

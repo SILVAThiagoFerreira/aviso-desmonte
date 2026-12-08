@@ -42,8 +42,19 @@
 
 - A prévia do croqui tem zoom de visualização (`previewZoom` no `config.json`: `minZoom` ≥ 1, `maxZoom` > `minZoom`, `buttonStep` > 1, `wheelSensitivity` > 0, `dragThresholdPx` ≥ 0; configuração inválida interrompe o carregamento). O zoom altera somente o tamanho exibido e a rolagem da moldura: o bitmap do croqui, as coordenadas dos pontos (lidas da caixa CSS atual do canvas), a exportação PNG e o PDF são os mesmos em qualquer nível. Um arraste acima de `dragThresholdPx` com o botão esquerdo, o central ou o direito é navegação e não insere nem move ponto; sobre a prévia, o menu de contexto e a rolagem automática do botão central ficam suspensos.
 
+- Pacote ZIP (v1.20.61): o botão `Baixar ZIP (4 arquivos)` (`exportPackage.buttonLabel`, `#exportPackageButton`, na barra de exportação ao lado de `Gerar aviso em PDF`) baixa um único ZIP com exatamente quatro arquivos, gerados pelas mesmas funções dos botões individuais:
+  - `aviso-pdf`: o PDF de `Gerar aviso em PDF` (`reportPdfBytes` em `src/pdf.js`, a partir de `#reportCanvas`);
+  - `croqui-png`: a imagem de `Exportar croqui PNG`, a prancha completa a 3× (`renderReportPng`, o mesmo render do botão);
+  - `tabela-png`: o canvas `#noticeCanvas`, o mesmo de `Exportar tabela PNG`;
+  - `projeto-json`: o arquivo de `Exportar arquivo de projeto` (mesmo JSON, UTF-8).
+- Nomes: `exportPackage.zipNameTemplate` e `exportPackage.entries[].nameTemplate` do `config.json`. O marcador `{id}` é o número do dia de desmonte e a data (`numero-data`, por exemplo `58-2026-08-04`), passados por `safeFileName`; sem data, usa `exportPackage.idFallback` (`sem-data`); sem número, o `{id}` fica só com a data. Assim os nomes internos seguem o padrão de `aviso-desmonte-croqui-…png` e `aviso-desmonte-projeto-…json`.
+- Validação (`validateExportPackageConfig` em `src/export-package.js`): exatamente os quatro identificados acima, sem repetição; extensões `.pdf`, `.png`, `.png` e `.json`; nomes únicos, sem barra nem contrabarra; único marcador aceito `{id}`; rótulos e nomes não vazios. Configuração inválida ou ausente interrompe o carregamento com mensagem visível.
+- Falha: se qualquer um dos quatro arquivos falhar (inclusive a biblioteca de PDF ausente), nenhum ZIP é baixado. O erro, com o nome do arquivo, aparece no aviso da tela e é registrado no console. Mesma precondição do PDF: ao menos uma string ou área carregada.
+- Formato do ZIP (`src/zip.js`, sem dependência nova): método STORE (sem compressão, pois PDF e PNG já são comprimidos); CRC-32 de cada entrada; registros local file header, diretório central e fim do diretório (EOCD); nomes em UTF-8 com a flag bit 11 ligada; data e hora de modificação do momento da geração. Sem ZIP64: o pacote precisa caber em 4 GiB e ter até 65.535 entradas; acima disso, a montagem falha com erro e nada é baixado.
+
 ## Não faz
 
 - Não infere sistema de coordenadas, datum, posicionamento do ortomosaico ou nomes de áreas a partir de dados ausentes.
 - Não altera arquivos enviados pelo usuário.
 - Não envia dados para API externa.
+- Não comprime o ZIP (método DEFLATE) nem gera ZIP64.

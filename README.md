@@ -17,7 +17,7 @@ Gerador de pranchas de área de influência para avisos de desmonte. O site rece
 10. Em `Strings de desmonte`, use `Desenhar string no croqui`, informe nome/tipo e clique para adicionar os vértices; finalize com duplo clique no último ponto ou `Concluir string`.
 
    Arquivos DXF de furos do OPIT (POINT, CIRCLE pequeno ou LINE sem comprimento) enviados em `Adicionar poligonais DXF ou furos do OPIT` viram automaticamente um contorno fechado que passa pelo centro dos furos da extremidade; não é preciso desenhar a string à mão. Os textos do OPIT (número e comprimento) são ignorados e o restante do DXF segue como antes. O comportamento fica em `holeStrings` no `config.json`. `alphaFactor` (1,2 por padrão) controla o detalhe da fronteira: valor maior aproxima o contorno do envelope convexo e pode atravessar reentrâncias, unindo blocos próximos; valor menor segue a fronteira com mais detalhe, mas pode fragmentar um contorno irregular em mais de uma string. Se o contorno ficar fragmentado ou atravessar um entalhe, ajuste `alphaFactor` em pequenos passos. Os demais campos (`minHoles`, `maxHoles`, `isolatedAttachFactor`, `maxCircleRadius` etc.) estão descritos em `SPEC.md`; configuração inválida impede o início do app. A conversão vale só para o importador de strings.
-11. Confira a prancha e clique em `Gerar aviso em PDF`.
+11. Confira a prancha e clique em `Gerar aviso em PDF`. Para baixar tudo de uma vez, clique em `Baixar ZIP (4 arquivos)`: um ZIP com o PDF do aviso, o croqui em PNG, a tabela do aviso em PNG e o arquivo de projeto, com o número do dia de desmonte e a data nos nomes. Se um dos quatro falhar, nenhum arquivo é baixado e o erro aparece na tela. Rótulo, nome do ZIP e nomes internos ficam em `exportPackage` no `config.json`.
 
 Os dados e os arquivos ficam no navegador. Substituições de ortomosaicos persistem no IndexedDB desta máquina para permitir atualização entre sessões; o original publicado permanece intacto. Os ortomosaicos originais do catálogo também ficam guardados no IndexedDB (store `sources`), com o validador do servidor (ETag ou data + tamanho): nas próximas aberturas o app confere o cabeçalho e usa a cópia local sem baixar de novo, a menos que o arquivo publicado tenha mudado. O projeto não envia DXF, imagens ou informações operacionais para um servidor.
 
@@ -38,7 +38,7 @@ python -m http.server 8000
 node tests/validate.mjs
 ```
 
-O arquivo `app.js` orquestra a interface. A leitura/validação de DXF e GeoJSON está em `src/dxf.js`, a conversão de furos do OPIT em contornos em `src/holes.js`, a leitura de GeoTIFF em `src/geotiff.js` (com o nível de resolução definido em `orthomosaicDecode.maxSidePx` do `config.json`, padrão 2133 px = lado maior impresso do mapa, e leitura em paralelo dos ortomosaicos do catálogo), as regras geométricas em `src/geometry.js`, a composição da prancha em `src/render.js` e a exportação em `src/pdf.js`.
+O arquivo `app.js` orquestra a interface. A leitura/validação de DXF e GeoJSON está em `src/dxf.js`, a conversão de furos do OPIT em contornos em `src/holes.js`, a leitura de GeoTIFF em `src/geotiff.js` (com o nível de resolução definido em `orthomosaicDecode.maxSidePx` do `config.json`, padrão 2133 px = lado maior impresso do mapa, e leitura em paralelo dos ortomosaicos do catálogo), as regras geométricas em `src/geometry.js`, a composição da prancha em `src/render.js` a exportação em `src/pdf.js` e o pacote ZIP em `src/zip.js` (ZIP sem compressão e sem dependências) com os nomes e a validação de `exportPackage` em `src/export-package.js`.
 
 ## Referência
 
