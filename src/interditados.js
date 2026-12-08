@@ -1,10 +1,11 @@
-// Pontos interditados: regras puras (sem DOM) para validar a configuração, a
-// resposta da planilha e o payload de gravação. A planilha é a fonte da verdade:
-// o app lê os pontos ao abrir e regrava a lista inteira a cada inserção, remoção
-// ou movimento. Qualquer registro inválido gera erro com a linha, nunca é ignorado.
+// Pontos interditados e Nº do dia de desmonte: regras puras (sem DOM) para validar a configuração, a resposta da
+// planilha e o payload de gravação. A planilha é a fonte da verdade: o app lê ao abrir e grava após cada alteração.
+// Qualquer registro inválido gera erro com a linha ou o campo, nunca é ignorado nem trocado por valor padrão.
 
 export const INTERDITADOS_SHEET_HEADERS = ['id', 'nome', 'x', 'y', 'atualizado_em'];
+export const DIA_DESMONTE_REPUBLISH_MESSAGE = 'a planilha não devolveu o Nº do dia: republique backend/Interditados.gs no Apps Script (Gerenciar implantações > editar > Nova versão).';
 const NAME_MAX_FALLBACK = 70;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function validateInterditadosConfig(config) {
   if (!config || typeof config !== 'object') throw new Error('interditados precisa estar configurado no config.json.');
@@ -15,6 +16,19 @@ export function validateInterditadosConfig(config) {
   if (!Number.isFinite(config.timeoutMs) || config.timeoutMs <= 0) throw new Error('interditados.timeoutMs precisa ser um número maior que zero.');
   if (typeof config.icon !== 'string' || !config.icon.trim()) throw new Error('interditados.icon precisa informar o caminho do ícone.');
   if (!Number.isInteger(config.maxPoints) || config.maxPoints < 1) throw new Error('interditados.maxPoints precisa ser um inteiro maior que zero.');
+  return config;
+}
+
+// Bloco interditados.diaDesmonte: intervalo do Nº, atraso da gravação e rótulos do indicador. Falha alta na inicialização.
+export function validateDiaDesmonteConfig(config) {
+  if (!config || typeof config !== 'object') throw new Error('interditados.diaDesmonte precisa estar configurado no config.json.');
+  if (!Number.isInteger(config.min) || config.min < 1) throw new Error('interditados.diaDesmonte.min precisa ser um inteiro maior que zero.');
+  if (!Number.isInteger(config.max) || config.max < config.min) throw new Error('interditados.diaDesmonte.max precisa ser um inteiro igual ou maior que min.');
+  if (!Number.isInteger(config.debounceMs) || config.debounceMs < 0 || config.debounceMs > 5000) throw new Error('interditados.diaDesmonte.debounceMs precisa ser um inteiro entre 0 e 5000.');
+  ['separator', 'lastLabel', 'emptyLabel', 'loadingLabel', 'savingLabel', 'readErrorLabel', 'errorLabel'].forEach((key) => {
+    if (typeof config[key] !== 'string' || !config[key].trim()) throw new Error(`interditados.diaDesmonte.${key} precisa ser um texto não vazio.`);
+  });
+  if (typeof config.invalidLabel !== 'string' || !config.invalidLabel.includes('{min}') || !config.invalidLabel.includes('{max}')) throw new Error('interditados.diaDesmonte.invalidLabel precisa conter {min} e {max}.');
   return config;
 }
 
@@ -61,6 +75,73 @@ export function serializeInterditadosPoints(points, { maxLabelLength = NAME_MAX_
   });
 }
 
+export function isIsoDate(value) {
+  if (typeof value !== 'string' || !ISO_DATE_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function isValidDiaNumber(value, config) {
+  return Number.isSafeInteger(value) && value >= config.min && value <= config.max;
+}
+
+function invalidDiaNumberMessage(config) {
+  return config.invalidLabel.replace('{min}', String(config.min)).replace('{max}', String(config.max));
+}
+
+// Campo Nº do dia: vazio não grava nada (devolve null); texto que não é inteiro no intervalo é recusado com a mensagem do config.
+export function parseDiaDesmonteNumber(raw, config) {
+  const text = String(raw ?? '').trim();
+  if (text === '') return null;
+  const numero = /^\d+$/.test(text) ? Number(text) : NaN;
+  if (!isValidDiaNumber(numero, config)) throw new Error(invalidDiaNumberMessage(config));
+  return numero;
+}
+
+// Corpo da gravação do Nº do dia: número validado e data do aviso (AAAA-MM-DD) ou null. Nada inválido sai daqui.
+export function buildDiaDesmonteSaveBody({ numero, data }, config) {
+  if (!isValidDiaNumber(numero, config)) throw new Error(invalidDiaNumberMessage(config));
+  const iso = data ? String(data) : null;
+  if (iso !== null && !isIsoDate(iso)) throw new Error('Data do aviso inválida (use AAAA-MM-DD). Nada foi gravado.');
+  return { action: 'saveDiaDesmonte', diaDesmonte: { numero, data: iso } };
+}
+
+// Campo diaDesmonte da resposta da planilha. undefined = backend sem o campo (precisa republicar); null = nada gravado ainda.
+export function parseDiaDesmontePayload(raw, config) {
+  if (raw === undefined) throw new Error(DIA_DESMONTE_REPUBLISH_MESSAGE);
+  if (raw === null) return null;
+  const numeroText = typeof raw?.numero === 'string' ? raw.numero.trim() : raw?.numero;
+  const numero = typeof numeroText === 'number' ? numeroText : (/^\d+$/.test(String(numeroText ?? '')) ? Number(numeroText) : NaN);
+  if (!isValidDiaNumber(numero, config)) throw new Error(`CONTROLE da planilha: numero_dia precisa ser um inteiro entre ${config.min} e ${config.max}.`);
+  const data = raw.data === undefined || raw.data === null || raw.data === '' ? null : raw.data;
+  if (data !== null && !isIsoDate(data)) throw new Error('CONTROLE da planilha: data_aviso precisa estar em AAAA-MM-DD.');
+  return { numero, data };
+}
+
+export function formatDiaDesmonteDate(iso) {
+  if (!isIsoDate(iso)) return '';
+  const [year, month, day] = iso.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+// Texto do último Nº gravado, como "58 · 04/08/2026" (sem data quando a planilha não tem data).
+export function formatDiaDesmonteSummary(saved, config) {
+  if (!saved) return null;
+  const date = formatDiaDesmonteDate(saved.data);
+  return date ? `${saved.numero}${config.separator}${date}` : String(saved.numero);
+}
+
+// Regra de abertura: o campo Nº só recebe o valor da planilha quando está vazio. Campo já preenchido não é sobrescrito.
+export function resolveDiaDesmonteFill(fieldValue, saved) {
+  if (!saved || String(fieldValue ?? '').trim() !== '') return null;
+  return String(saved.numero);
+}
+
+export function isSameDiaDesmonte(left, right) {
+  return Boolean(left && right) && left.numero === right.numero && (left.data ?? null) === (right.data ?? null);
+}
+
 export function interditadoLabel(title, number) {
   return `${title} ${number}`;
 }
@@ -68,4 +149,9 @@ export function interditadoLabel(title, number) {
 // Identificador estável por ponto: a planilha guarda o id para reconhecer o mesmo registro.
 export function newInterditadoId(random = Math.random, now = Date.now()) {
   return `int-${now.toString(36)}-${Math.floor(random() * 0x100000000).toString(36)}`;
+}
+
+// Identificador de cada gravação enviada: a planilha devolve o mesmo valor em lastSaveId para confirmar.
+export function newSaveId(random = Math.random, now = Date.now()) {
+  return `gravacao-${now.toString(36)}-${Math.floor(random() * 0x100000000).toString(36)}`;
 }

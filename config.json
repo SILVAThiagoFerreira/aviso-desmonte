@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.61"
+    "version": "1.20.62"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -36,7 +36,20 @@
     "writeToken": "interditados-enx-7f3a9c1e5b2d",
     "icon": "assets/interditado.png",
     "timeoutMs": 10000,
-    "maxPoints": 500
+    "maxPoints": 500,
+    "diaDesmonte": {
+      "min": 1,
+      "max": 9999,
+      "debounceMs": 300,
+      "separator": " · ",
+      "lastLabel": "Último Nº na planilha",
+      "emptyLabel": "Nenhum Nº do dia gravado na planilha",
+      "loadingLabel": "Lendo o Nº do dia na planilha…",
+      "savingLabel": "Gravando o Nº do dia na planilha…",
+      "readErrorLabel": "Nº do dia não lido da planilha",
+      "errorLabel": "Nº do dia não gravado",
+      "invalidLabel": "Nº do dia inválido: use um número inteiro entre {min} e {max}. Nada foi gravado."
+    }
   },
   "onlineCatalog": {
     "enabled": true,

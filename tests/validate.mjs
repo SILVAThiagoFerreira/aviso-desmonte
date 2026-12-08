@@ -77,9 +77,9 @@ const renderSource = await fs.readFile(new URL('../src/render.js', import.meta.u
 const previewZoomSource = await fs.readFile(new URL('../src/preview-zoom.js', import.meta.url), 'utf8');
 const onlineBackend = await fs.readFile(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 assert.equal(appConfig.onlineCatalog.enabled, true, 'o catálogo online precisa estar habilitado');
-assert.equal(appConfig.app.version, '1.20.61');
+assert.equal(appConfig.app.version, '1.20.62');
 assert.match(appSource, /import \{ loadOrthoSource \} from '\.\/src\/ortho-source\.js\?v=1\.20\.60'/, 'o app precisa importar o carregador de ortomosaicos da versão atual');
-assert.match(appHtml, /app\.js\?v=1\.20\.61/, 'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.62/, 'o index precisa carregar o app.js da versão atual');
 assert.match(renderSource, /Todos devem permanecer abrigados abaixo de área coberta \(telhado sobreposto\) até que a mina seja liberada pela equipe de desmonte\./, 'a observação do aviso precisa usar a redação atual de abrigo sob área coberta');
 assert.doesNotMatch(renderSource, /⚠/, 'o cabeçalho OBSERVAÇÕES usa ícone vetorial, não o caractere ⚠ (emoji com glifo irregular)');
 assert.match(renderSource, /drawWarningHeader\(ctx, 'OBSERVAÇÕES', x \+ w \/ 2, obsY \+ 21, warningIcon\);/, 'o cabeçalho OBSERVAÇÕES precisa desenhar os ícones de alerta do config');
@@ -529,7 +529,7 @@ assert.ok(!stringThumbnailSvg({ entities: parsed.entities }, { color: '"><script
 assert.match(appSource, /import \{ stringThumbnailSvg \} from '\.\/src\/string-thumbnail\.js\?v=1\.20\.28'/, 'a miniatura precisa ser importada com o cache-busting da versão atual');
 assert.match(appSource, /select\.addEventListener\('change', \(\) => \{ item\.blastType = select\.value; paintStringThumb\(thumb, item\); render\(\); \}\)/, 'trocar o tipo precisa atualizar a cor da miniatura');
 assert.match(appSource, /row\.append\(thumb, copy, visibility, remove\)/, 'a miniatura fica à esquerda do bloco de nome, sem alterar select, olho e remover');
-assert.match(appHtml, /app\.js\?v=1\.20\.61/,'o index precisa carregar o app.js da versão atual');
+assert.match(appHtml, /app\.js\?v=1\.20\.62/,'o index precisa carregar o app.js da versão atual');
 assert.match(stylesSource, /\.string-thumb \{ display: grid;/, 'a miniatura precisa de estilo próprio');
 // Interface enxuta: textos redundantes saem da página (dicas úteis ficam em title), barras sem filete vermelho grosso.
 for (const removed of ['Role o mouse sobre o croqui', 'Selecione um tipo para começar', 'Prancha atualizada em', 'O ano do aviso é preenchido', 'DXF disponíveis na pasta local', 'Sem limite prático', 'Preencha os dados, carregue as geometrias', 'A prancha do croqui permanece independente', 'IMAGEM INDEPENDENTE', 'VISUALIZAÇÃO DO MAPA', 'EDIÇÃO DO CROQUI', 'CONFIGURAÇÃO DO AVISO', 'Base operacional: PDFs', 'Não exige Google Maps']) assert.ok(!appHtml.includes(removed) && !appSource.includes(removed), `o texto "${removed}" deve sair da interface`);
@@ -1171,3 +1171,193 @@ assert.match(appSource, /function scheduleCanvasRender\(\) \{ if \(canvasRenderF
   assert.match(appSource, /console\.error\('\[Baixar ZIP\] Nenhum arquivo foi baixado\.'/, 'a falha precisa ser registrada no console');
 }
 console.log(`PASS: DXF ${parsed.entities.length} entidades, ${getStringEndpoints(parsed.entities).length} extremidades, GeoJSON e nome de arquivo validados.`);
+// Interditado só move pelo Mover (v1.20.62) e Nº do dia gravado na planilha em tempo real (v1.20.62).
+{
+  const { pointKindAllowsDrag } = await import('../src/points.js');
+  const dia = await import('../src/interditados.js');
+  const diaConfig = appConfig.interditados.diaDesmonte;
+  const backendSource = await fs.readFile(new URL('../backend/Interditados.gs', import.meta.url), 'utf8');
+
+  // Arraste: só disparo, bloqueio e cartões. O interditado nunca muda de posição pelo ponteiro.
+  assert.equal(pointKindAllowsDrag('interdicted'), false, 'interditado não pode ser arrastado no croqui');
+  assert.equal(pointKindAllowsDrag('firing'), true, 'ponto de disparo continua arrastável');
+  assert.equal(pointKindAllowsDrag('blocking'), true, 'ponto de bloqueio continua arrastável');
+  assert.equal(pointKindAllowsDrag('card'), true, 'entrega de cartões continua arrastável');
+  assert.equal(pointKindAllowsDrag('qualquer'), false, 'tipo desconhecido não arrasta');
+  assert.match(appSource, /moved: false, draggable: pointKindAllowsDrag\(hit\.kind\) \}/, 'cada gesto do croqui precisa informar se pode arrastar');
+  assert.match(appSource, /gesture\.moved = true;\n\s+if \(!gesture\.draggable\) return;/, 'arrastar um interditado não pode começar o arraste');
+  assert.match(appSource, /if \(!gesture\.draggable\) return;\n\s+const point = canvasToGeo\(event\);/, 'a posição do ponteiro só entra no ponto quando ele pode ser arrastado');
+  assert.match(appSource, /if \(!gesture\.moved\) openPointPopover\(gesture\.kind, gesture\.point\);\n\s+else if \(gesture\.draggable\) commitPointMove\(gesture\);/, 'soltar um gesto de interditado não move nem grava');
+  assert.match(appSource, /if \(gesture\.moved && gesture\.draggable\) \{ gesture\.point\.x = gesture\.origin\.x;/, 'cancelar um gesto só desfaz o que foi arrastado');
+  assert.match(appSource, /if \(!state\.placementMode\) return;\n  const point = canvasToGeo\(event\);/, 'clicar no croqui sem o Mover ativo não altera nenhum ponto');
+  assert.match(appSource, /move\.addEventListener\('click', \(\) => activatePlacement\(\{ type: 'point', kind, point \}\)\);/, 'o Mover da lista ativa o reposicionamento');
+  assert.match(appSource, /onMove: \(target\) => activatePlacement\(\{ type: 'point', kind: target\.kind, point: target\.point \}\)/, 'o Mover do popover ativa o mesmo reposicionamento');
+  assert.match(appSource, /if \(placement\.kind === 'interdicted'\) void saveInterditados\(\);/, 'cada movimento confirmado de interditado é gravado na planilha');
+  assert.doesNotMatch(appHtml, /arraste ou use Mover/, 'a dica do botão Interditado não pode mais falar em arrastar');
+
+  // Configuração do Nº do dia: intervalo, atraso e rótulos validados na inicialização.
+  assert.doesNotThrow(() => dia.validateDiaDesmonteConfig(diaConfig), 'o bloco interditados.diaDesmonte do config.json precisa ser válido');
+  assert.throws(() => dia.validateDiaDesmonteConfig(undefined), /diaDesmonte precisa estar configurado/, 'sem o bloco o app não inicia');
+  assert.throws(() => dia.validateDiaDesmonteConfig({ ...diaConfig, min: 0 }), /min/);
+  assert.throws(() => dia.validateDiaDesmonteConfig({ ...diaConfig, max: 0 }), /max/);
+  assert.throws(() => dia.validateDiaDesmonteConfig({ ...diaConfig, debounceMs: -1 }), /debounceMs/, 'atraso negativo é recusado');
+  assert.throws(() => dia.validateDiaDesmonteConfig({ ...diaConfig, debounceMs: 60000 }), /debounceMs/, 'atraso acima de 5 s é recusado');
+  assert.throws(() => dia.validateDiaDesmonteConfig({ ...diaConfig, invalidLabel: 'sem marcadores' }), /\{min\} e \{max\}/, 'a mensagem de erro precisa mostrar o intervalo');
+  assert.throws(() => dia.validateDiaDesmonteConfig({ ...diaConfig, lastLabel: '  ' }), /lastLabel/, 'rótulo vazio é recusado');
+  assert.equal(diaConfig.min, 1);
+  assert.equal(diaConfig.max, 9999, 'o intervalo do Nº precisa ser o do campo do formulário (1 a 9999)');
+  assert.match(backendSource, new RegExp(`DIA_DESMONTE_MAX = ${diaConfig.max};`), 'o backend precisa usar o mesmo máximo do config.json');
+  assert.match(backendSource, new RegExp(`DIA_DESMONTE_MIN = ${diaConfig.min};`), 'o backend precisa usar o mesmo mínimo do config.json');
+
+  // Campo Nº do dia: inteiro no intervalo; vazio não grava; qualquer outro texto é recusado com a mensagem do config.
+  assert.equal(dia.parseDiaDesmonteNumber(' 58 ', diaConfig), 58);
+  assert.equal(dia.parseDiaDesmonteNumber('', diaConfig), null, 'campo vazio não grava nada');
+  assert.equal(dia.parseDiaDesmonteNumber('   ', diaConfig), null, 'campo só com espaço não grava nada');
+  for (const bad of ['0', '-3', '1.5', '10000', 'abc', '58a', '1e3']) {
+    assert.throws(() => dia.parseDiaDesmonteNumber(bad, diaConfig), /entre 1 e 9999/, `"${bad}" não é Nº válido e não pode ser gravado`);
+  }
+
+  // Corpo da gravação: validado antes do envio; nada inválido sai daqui.
+  assert.deepEqual(dia.buildDiaDesmonteSaveBody({ numero: 58, data: '2026-08-04' }, diaConfig), { action: 'saveDiaDesmonte', diaDesmonte: { numero: 58, data: '2026-08-04' } });
+  assert.deepEqual(dia.buildDiaDesmonteSaveBody({ numero: 58, data: '' }, diaConfig).diaDesmonte, { numero: 58, data: null }, 'sem data grava só o número');
+  assert.throws(() => dia.buildDiaDesmonteSaveBody({ numero: '58', data: '2026-08-04' }, diaConfig), /inválido/, 'número precisa ser inteiro, não texto');
+  assert.throws(() => dia.buildDiaDesmonteSaveBody({ numero: 0, data: '' }, diaConfig), /inválido/);
+  assert.throws(() => dia.buildDiaDesmonteSaveBody({ numero: 58, data: '2026-02-30' }, diaConfig), /Data do aviso inválida/, 'data que não existe é recusada');
+  assert.throws(() => dia.buildDiaDesmonteSaveBody({ numero: 58, data: '04/08/2026' }, diaConfig), /Data do aviso inválida/, 'a data precisa ser AAAA-MM-DD');
+  const sentBody = JSON.parse(JSON.stringify({ ...dia.buildDiaDesmonteSaveBody({ numero: 58, data: '2026-08-04' }, diaConfig), token: 'token-de-teste', saveId: 'gravacao-1' }));
+  assert.deepEqual(sentBody, { action: 'saveDiaDesmonte', diaDesmonte: { numero: 58, data: '2026-08-04' }, token: 'token-de-teste', saveId: 'gravacao-1' }, 'o payload precisa sair como o backend espera (action, diaDesmonte, token, saveId)');
+
+  // Resposta da planilha (getInterditados): backend antigo, nada gravado ainda, valor válido e valor inválido.
+  assert.throws(() => dia.parseDiaDesmontePayload(undefined, diaConfig), /republique backend\/Interditados\.gs/, 'backend sem o campo precisa de republicação, não de silêncio');
+  assert.equal(dia.parseDiaDesmontePayload(null, diaConfig), null, 'planilha sem Nº gravado não é erro');
+  assert.deepEqual(dia.parseDiaDesmontePayload({ numero: 58, data: '2026-08-04' }, diaConfig), { numero: 58, data: '2026-08-04' });
+  assert.deepEqual(dia.parseDiaDesmontePayload({ numero: '58', data: '' }, diaConfig), { numero: 58, data: null }, 'número lido como texto da planilha é aceito');
+  assert.throws(() => dia.parseDiaDesmontePayload({ numero: '0', data: '' }, diaConfig), /numero_dia/, 'Nº inválido na planilha interrompe a leitura');
+  assert.throws(() => dia.parseDiaDesmontePayload({ numero: 58, data: '04/08/2026' }, diaConfig), /data_aviso/, 'data fora de AAAA-MM-DD interrompe a leitura');
+
+  // Indicador, regra de preenchimento na abertura e comparação para não gravar o mesmo valor.
+  assert.equal(dia.formatDiaDesmonteSummary({ numero: 58, data: '2026-08-04' }, diaConfig), '58 · 04/08/2026', 'o indicador mostra número e data como no exemplo');
+  assert.equal(dia.formatDiaDesmonteSummary({ numero: 58, data: null }, diaConfig), '58');
+  assert.equal(dia.formatDiaDesmonteSummary(null, diaConfig), null);
+  const saved = { numero: 58, data: '2026-08-04' };
+  assert.equal(dia.resolveDiaDesmonteFill('', saved), '58', 'campo vazio recebe o último Nº da planilha');
+  assert.equal(dia.resolveDiaDesmonteFill('  ', saved), '58', 'campo só com espaço também é vazio');
+  assert.equal(dia.resolveDiaDesmonteFill('59', saved), null, 'campo já preenchido não é sobrescrito');
+  assert.equal(dia.resolveDiaDesmonteFill('', null), null, 'sem Nº na planilha o campo continua vazio');
+  assert.equal(dia.isSameDiaDesmonte({ numero: 58, data: '2026-08-04' }, saved), true, 'mesmo Nº e mesma data não geram nova gravação');
+  assert.equal(dia.isSameDiaDesmonte({ numero: 58, data: null }, saved), false, 'data diferente é outra gravação');
+  assert.equal(dia.isSameDiaDesmonte(null, saved), false);
+  assert.notEqual(dia.newSaveId(), dia.newSaveId(), 'cada gravação tem identificador próprio');
+
+  // Fiação no app: debounce vindo do config, fila única, só a digitação agenda, erros na tela e ordem da leitura.
+  assert.match(appSource, /window\.setTimeout\(\(\) => \{ state\.diaDesmonteTimer = 0; void enqueueSheetWrite\('diaDesmonte'\); \}, config\.debounceMs\)/, 'o atraso da gravação vem de interditados.diaDesmonte.debounceMs');
+  assert.match(appSource, /if \(!state\.sheetWriteRun\) state\.sheetWriteRun = Promise\.resolve\(\)\.then\(runSheetWrites\);/, 'interditados e Nº do dia usam a mesma fila de gravação');
+  assert.match(appSource, /if \(kind === 'interditados'\) await publishInterditados\(\); else await publishDiaDesmonte\(\);/, 'a fila despacha cada gravação pelo seu tipo');
+  assert.match(appSource, /\$\('blastNumber'\)\.addEventListener\('input', \(\) => \{ render\(\); scheduleDiaDesmonteSave\(\); \}\);/, 'só a digitação do usuário agenda a gravação do Nº, depois do redesenho (senão a digitação rápida grava valores intermediários)');
+  assert.doesNotMatch(appSource, /'blastNumber', 'date'/, 'o Nº do dia não pode voltar para a lista genérica de campos');
+  assert.match(appSource, /body = buildDiaDesmonteSaveBody\(\{ numero, data: \$\('date'\)\.value \}, config\);/, 'o Nº é gravado com a data do aviso, validado antes do envio');
+  assert.match(appSource, /renderDiaDesmonteStatus\('invalid', error\.message\)/, 'campo inválido aparece na tela e não grava');
+  assert.match(appSource, /renderDiaDesmonteStatus\('error', error\.message\);/, 'erro de gravação aparece na tela, com o último valor');
+  assert.match(appSource, /renderDiaDesmonteStatus\('readError', error\.message\)/, 'erro de leitura do Nº aparece na tela');
+  assert.match(appSource, /state\.diaDesmonteSaved = body\.diaDesmonte;/, 'o último valor gravado só muda quando a planilha confirma');
+  assert.match(appSource, /scheduleDiaDesmonteSave\(\); event\.target\.value = ''; \}\);/, 'importar um projeto pelo usuário também agenda a gravação do Nº');
+  assert.ok(appSource.indexOf('await applyDefaultProjectFile();') < appSource.indexOf('await loadInterditadosFromSheet();'), 'a leitura do Nº vem depois do projeto padrão, para o preenchimento na abertura valer');
+  assert.match(appSource, /const fill = resolveDiaDesmonteFill\(\$\('blastNumber'\)\.value, saved\);/, 'o preenchimento na abertura passa pela regra pura');
+  assert.match(appSource, /validateDiaDesmonteConfig\(state\.config\.interditados\?\.diaDesmonte\);/, 'o bloco diaDesmonte é validado na inicialização');
+
+  // Backend: aba CONTROLE, leitura do Nº, gravação validada antes do lock e instruções de republicação.
+  assert.match(backendSource, /const CONTROL_SHEET_NAME = 'CONTROLE';/, 'o Nº do dia fica em uma aba própria');
+  assert.match(backendSource, /diaDesmonte: readDiaDesmonte_\(controlSheet_\(\)\)/, 'a leitura devolve o Nº do dia junto com os interditados');
+  assert.match(backendSource, /saveDiaDesmonte/, 'o backend aceita a gravação do Nº do dia');
+  assert.ok(backendSource.indexOf('const diaDesmonte = body.action') < backendSource.indexOf('lock.waitLock'), 'payload inválido é recusado antes de qualquer escrita');
+  assert.match(backendSource, /Nova versão/, 'o cabeçalho do backend precisa explicar como republicar');
+  assert.match(backendSource, /WRITE_ACTIONS = \['saveInterditados', 'saveDiaDesmonte'\]/, 'as duas gravações passam pelo mesmo token e pela mesma confirmação');
+  assert.match(backendSource, /properties\.setProperty\(INTERDITADOS_LAST_SAVE_KEY, saveId\)/, 'a confirmação pelo saveId vale para as duas gravações');
+
+  // Interface: indicador do Nº no formulário.
+  assert.match(appHtml, /id="blastNumberSyncState"/, 'o indicador do Nº do dia precisa existir no formulário');
+  assert.match(appHtml, /id="blastNumber"[^>]*>\s*<span class="save-state" id="blastNumberSyncState"/, 'o indicador fica junto do campo Nº');
+}
+// Backend do Nº do dia e dos interditados (v1.20.62): backend/Interditados.gs roda num ambiente simulado com planilha
+// em memória. Nenhuma chamada ao endpoint real; o ID e o token de teste substituem só os marcadores do arquivo na memória.
+{
+  const gsSource = await fs.readFile(new URL('../backend/Interditados.gs', import.meta.url), 'utf8');
+  const makeSheet = (name) => {
+    const sheet = {
+      name, data: [], formats: {},
+      getLastRow() { return this.data.length; },
+      getMaxRows() { return 1000; },
+      setFrozenRows() {},
+      getRange(row, col, numRows = 1, numCols = 1) {
+        const range = {
+          getValues: () => Array.from({ length: numRows }, (_, r) => Array.from({ length: numCols }, (_, c) => sheet.data[row - 1 + r]?.[col - 1 + c] ?? '')),
+          setValues: (values) => { values.forEach((line, r) => { sheet.data[row - 1 + r] ??= []; line.forEach((value, c) => { sheet.data[row - 1 + r][col - 1 + c] = value; }); }); return range; },
+          clearContent: () => { for (let r = 0; r < numRows; r += 1) for (let c = 0; c < numCols; c += 1) if (sheet.data[row - 1 + r]) sheet.data[row - 1 + r][col - 1 + c] = ''; return range; },
+          setNumberFormat: (format) => { sheet.formats[`${row},${col}`] = format; return range; },
+        };
+        return range;
+      },
+    };
+    return sheet;
+  };
+  const sheets = {};
+  const spreadsheet = { getSheetByName: (name) => sheets[name] || null, insertSheet: (name) => { sheets[name] = makeSheet(name); return sheets[name]; } };
+  const props = new Map();
+  const sandbox = {
+    SpreadsheetApp: { openById: () => spreadsheet },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (key) => props.get(key) ?? null, setProperty: (key, value) => props.set(key, String(value)) }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ContentService: { createTextOutput: (text) => ({ text, setMimeType() { return this; } }), MimeType: { JAVASCRIPT: 'application/javascript', JSON: 'application/json' } },
+    Utilities: { formatDate: (date) => date.toISOString().slice(0, 10) },
+    Session: { getScriptTimeZone: () => 'America/Sao_Paulo' },
+  };
+  vm.createContext(sandbox);
+  const source = gsSource.replace("'COLE_AQUI_O_ID_DA_PLANILHA'", "'planilha-de-teste'").replace("'COLE_AQUI_O_MESMO_TOKEN_DO_CONFIG'", "'token-de-teste'");
+  vm.runInContext(`${source}\n;globalThis.__api = { doGet, doPost };`, sandbox);
+  const { doGet, doPost } = sandbox.__api;
+  const token = 'token-de-teste';
+  const post = (body) => JSON.parse(doPost({ parameter: { payload: JSON.stringify(body) } }).text);
+  const get = () => JSON.parse(doGet({ parameter: {} }).text);
+
+  // Gravação do Nº do dia: número e data na aba CONTROLE, e a leitura devolve o mesmo valor.
+  const saved = post({ action: 'saveDiaDesmonte', token, saveId: 'gravacao-1', diaDesmonte: { numero: 58, data: '2026-08-04' } });
+  assert.equal(saved.ok, true, `o Nº válido precisa ser gravado: ${saved.error}`);
+  assert.deepEqual(saved.diaDesmonte, { numero: 58, data: '2026-08-04' });
+  assert.deepEqual(sheets.CONTROLE.data.slice(0, 3).map((row) => row.slice(0, 2)), [['chave', 'valor'], ['numero_dia', '58'], ['data_aviso', '2026-08-04']], 'a aba CONTROLE guarda o Nº e a data como texto');
+  assert.deepEqual(get().diaDesmonte, { numero: 58, data: '2026-08-04' }, 'a leitura devolve o Nº gravado');
+  assert.equal(get().lastSaveId, 'gravacao-1', 'a confirmação usa o saveId enviado');
+
+  // Payload inválido: nada é escrito e a confirmação anterior continua.
+  const controlBefore = JSON.stringify(sheets.CONTROLE.data);
+  for (const bad of [{ numero: 0 }, { numero: 10000 }, { numero: '58.5' }, { numero: 'abc' }, { numero: true }, null]) {
+    const refused = post({ action: 'saveDiaDesmonte', token, saveId: 'recusado', diaDesmonte: bad && { ...bad, data: '' } });
+    assert.equal(refused.ok, false, `${JSON.stringify(bad)} não pode ser gravado`);
+  }
+  assert.equal(post({ action: 'saveDiaDesmonte', token, saveId: 'recusado', diaDesmonte: { numero: 58, data: '2026-02-30' } }).ok, false, 'uma data inexistente não grava');
+  assert.equal(post({ action: 'saveDiaDesmonte', token: 'errado', saveId: 'recusado', diaDesmonte: { numero: 58, data: '' } }).ok, false, 'token errado não grava');
+  assert.equal(JSON.stringify(sheets.CONTROLE.data), controlBefore, 'payload recusado não altera a planilha');
+  assert.equal(get().lastSaveId, 'gravacao-1', 'payload recusado não muda a confirmação');
+
+  // Sem data: grava só o número. Leitura devolve data null.
+  assert.equal(post({ action: 'saveDiaDesmonte', token, saveId: 'gravacao-2', diaDesmonte: { numero: 59, data: '' } }).ok, true);
+  assert.deepEqual(get().diaDesmonte, { numero: 59, data: null }, 'sem data a leitura devolve data null');
+
+  // Interditados continuam como antes e não mexem no Nº do dia.
+  const points = [{ id: 'int-1', label: 'Interditado 1', x: 500123.456789, y: 7000456.25, color: '#ffffff' }];
+  assert.equal(post({ action: 'saveInterditados', token, saveId: 'gravacao-3', points }).ok, true);
+  assert.deepEqual(get().points, [{ id: 'int-1', label: 'Interditado 1', x: 500123.456789, y: 7000456.25 }], 'a posição volta exatamente como foi gravada, sem a cor');
+  assert.deepEqual(get().diaDesmonte, { numero: 59, data: null }, 'gravar interditados não altera o Nº do dia');
+
+  // Planilha editada à mão: data convertida em data nativa volta como AAAA-MM-DD; valor inválido interrompe a leitura com a linha.
+  sheets.CONTROLE.data[1][1] = 58;
+  sheets.CONTROLE.data[2][1] = vm.runInContext('new Date("2026-08-04T12:00:00Z")', sandbox);
+  assert.deepEqual(get().diaDesmonte, { numero: 58, data: '2026-08-04' }, 'data convertida pela planilha volta como texto');
+  sheets.CONTROLE.data[1][1] = 'abc';
+  const broken = get();
+  assert.equal(broken.ok, false, 'Nº inválido na planilha não pode ser ignorado');
+  assert.match(broken.error, /CONTROLE linha 2: numero_dia/, 'o erro precisa indicar a linha');
+  sheets.CONTROLE.data = [sheets.CONTROLE.data[0]];
+  assert.equal(get().diaDesmonte, null, 'sem Nº gravado a leitura devolve null, não erro');
+}
+console.log('PASS: backend do Nº do dia e dos interditados (planilha simulada, sem endpoint real).');
+console.log('PASS: Nº do dia gravado na planilha e interditado só se move pelo Mover (v1.20.62).');

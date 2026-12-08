@@ -224,3 +224,10 @@ export function assignFiringPointIdentity(points, random = Math.random) {
   });
   return points;
 }
+
+// Só disparo, bloqueio e entrega de cartões podem ser arrastados no croqui. O interditado (planilha como fonte)
+// muda de lugar apenas pelo botão Mover, então o gesto de arraste não se aplica a ele.
+const DRAGGABLE_POINT_KINDS = ['firing', 'blocking', 'card'];
+export function pointKindAllowsDrag(kind) {
+  return DRAGGABLE_POINT_KINDS.includes(kind);
+}

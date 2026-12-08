@@ -4,9 +4,9 @@ import { decodeGeoTiff } from './src/geotiff.js?v=1.20.60';
 import { loadOrthoSource } from './src/ortho-source.js?v=1.20.60';
 import { PROJECT_CRS } from './src/crs.js';
 import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.60';
-import { interditadosSetupProblem, newInterditadoId, parseInterditadosPayload, serializeInterditadosPoints, validateInterditadosConfig } from './src/interditados.js?v=1.20.41';
+import { DIA_DESMONTE_REPUBLISH_MESSAGE, buildDiaDesmonteSaveBody, formatDiaDesmonteSummary, interditadosSetupProblem, isSameDiaDesmonte, newInterditadoId, newSaveId, parseDiaDesmonteNumber, parseDiaDesmontePayload, parseInterditadosPayload, resolveDiaDesmonteFill, serializeInterditadosPoints, validateDiaDesmonteConfig, validateInterditadosConfig } from './src/interditados.js?v=1.20.62';
 import { assignSpecificRadiusColors, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from './src/specific-radius.js?v=1.20.37';
-import { assignFiringPointIdentity, assignMissingBlockingPointColors, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.22';
+import { assignFiringPointIdentity, assignMissingBlockingPointColors, pointKindAllowsDrag, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.62';
 import { downloadReportPdf, reportPdfBytes, safeFileName } from './src/pdf.js?v=1.20.61';
 import { buildZip } from './src/zip.js?v=1.20.61';
 import { exportPackageNames, validateExportPackageConfig } from './src/export-package.js?v=1.20.61';
@@ -16,7 +16,7 @@ import { createPointPopover } from './src/point-popover.js?v=1.20.29';
 import { stringThumbnailSvg } from './src/string-thumbnail.js?v=1.20.28';
 import { convertHoleEntities, validateHoleStringConfig } from './src/holes.js?v=1.20.30';
 
-const state = { config: null, structureCatalog: null, publishedStructures: [], structures: [], isAdmin: false, structuresDirty: false, structuresSavePending: false, onlineCatalogStatus: 'unknown', onlineRevision: null, baseImage: null, baseImages: [], orthoLayers: [], logoImage: null, enaexLogo: null, firingIcon: null, cardIcon: null, strings: [], areas: [], firingPoints: [], blockingPoints: [], cardPoints: [], interditadoPoints: [], interditadoIcon: null, interditadoLoaded: false, rompadIcons: {}, interditadoSaveRequested: false, interditadoSaveRun: null, placementMode: null, pointPlacementSessionPoints: [], stringDrawing: null, pointGesture: null, lastRender: null, radiusContours: [], importedRadiusContours: { people: null, machine: null }, contourKey: '', boundsMode: 'auto', manualBounds: null, orthoOverrides: new Map(), savedOverrideIds: new Set(), radiusColorNoticeShown: false };
+const state = { config: null, structureCatalog: null, publishedStructures: [], structures: [], isAdmin: false, structuresDirty: false, structuresSavePending: false, onlineCatalogStatus: 'unknown', onlineRevision: null, baseImage: null, baseImages: [], orthoLayers: [], logoImage: null, enaexLogo: null, firingIcon: null, cardIcon: null, strings: [], areas: [], firingPoints: [], blockingPoints: [], cardPoints: [], interditadoPoints: [], interditadoIcon: null, interditadoLoaded: false, rompadIcons: {}, sheetWriteRequests: new Set(), sheetWriteRun: null, diaDesmonteSaved: null, diaDesmonteSupported: true, diaDesmonteTimer: 0,placementMode: null, pointPlacementSessionPoints: [], stringDrawing: null, pointGesture: null, lastRender: null, radiusContours: [], importedRadiusContours: { people: null, machine: null }, contourKey: '', boundsMode: 'auto', manualBounds: null, orthoOverrides: new Map(), savedOverrideIds: new Set(), radiusColorNoticeShown: false };
 const DEFAULT_DATE = '2026-08-04';
 const DEFAULT_COMPANY = 'MVV / Gerência de Mina';
 const REPORT_PNG_EXPORT_SCALE = 3;
@@ -302,11 +302,28 @@ function rompadModel() {
   const config = state.config.rompad; const status = $('rompadStatus')?.value || 'nao-aplica';
   return { status, icon: state.rompadIcons[status] || null, legendLabel: config.legendLabels?.[status] || null, structureId: config.structureId, maxBoxFraction: config.maxBoxFraction, gapPx: config.gapPx, minSizePx: config.minSizePx };
 }
-// Interditados: pontos fixos lidos da planilha do Google Drive (backend/Interditados.gs). A planilha é a fonte da verdade:
-// cada inserção, remoção, movimento ou troca de nome regrava a lista inteira. Enquanto a leitura não tiver sido feita
-// com sucesso, a gravação fica bloqueada, para que uma lista vazia nunca substitua os dados da planilha.
+// Interditados e Nº do dia: a planilha é a fonte da verdade. Os dois passam pela mesma fila de gravação (uma por vez).
+// Os interditados regravam a lista inteira a cada alteração; o Nº do dia grava só o número e a data do aviso.
+// Enquanto a leitura dos interditados não tiver sido feita com sucesso, a gravação deles fica bloqueada.
 function interditadosConfig() { return state.config?.interditados || null; }
+function diaDesmonteConfig() { return state.config?.interditados?.diaDesmonte || null; }
 function setInterditadosStatus(kind, message) { const element = $('interditadoSyncState'); if (!element) return; element.textContent = message; element.className = `save-state${kind === 'error' ? ' dirty' : ''}`; }
+function setDiaDesmonteStatus(kind, message) { const element = $('blastNumberSyncState'); if (!element) return; element.textContent = message; element.className = `save-state${kind === 'error' || kind === 'invalid' ? ' dirty' : ''}`; }
+// Texto do indicador do Nº do dia. Erro ou campo inválido mostram também o último valor gravado, que não se perde.
+function renderDiaDesmonteStatus(kind, detail = '') {
+  const config = diaDesmonteConfig(); if (!config) return;
+  const summary = formatDiaDesmonteSummary(state.diaDesmonteSaved, config);
+  const lastText = summary ? `${config.lastLabel}: ${summary}` : config.emptyLabel;
+  const messages = {
+    loading: config.loadingLabel,
+    saving: config.savingLabel,
+    saved: lastText,
+    invalid: `${detail} ${lastText}`,
+    readError: `${config.readErrorLabel}: ${detail}. ${lastText}`,
+    error: `${config.errorLabel}: ${detail}. ${lastText}`,
+  };
+  setDiaDesmonteStatus(kind, messages[kind] || lastText);
+}
 function jsonpRequest(url, timeoutMs, callbackName) {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -327,13 +344,42 @@ function fetchInterditadosPayload() {
   url.searchParams.set('action', 'getInterditados'); url.searchParams.set('callback', callbackName); url.searchParams.set('t', String(Date.now()));
   return jsonpRequest(url.toString(), config.timeoutMs, callbackName);
 }
+// Aplica o Nº do dia lido da planilha. Só preenche o campo quando ele está vazio; campo já preenchido não é sobrescrito.
+// Em caso de erro, o último valor válido continua valendo (state.diaDesmonteSaved só muda com leitura bem-sucedida).
+function applyDiaDesmontePayload(payload) {
+  const config = diaDesmonteConfig();
+  state.diaDesmonteSupported = payload?.diaDesmonte !== undefined;
+  try {
+    const saved = parseDiaDesmontePayload(payload?.diaDesmonte, config);
+    state.diaDesmonteSaved = saved;
+    const fill = resolveDiaDesmonteFill($('blastNumber').value, saved);
+    if (fill !== null) { $('blastNumber').value = fill; render(); }
+    renderDiaDesmonteStatus('saved');
+    return true;
+  } catch (error) {
+    renderDiaDesmonteStatus('readError', error.message);
+    notify(`Nº do dia não lido da planilha: ${error.message}`, 'error');
+    return false;
+  }
+}
 async function loadInterditadosFromSheet() {
   const config = interditadosConfig();
   const problem = interditadosSetupProblem(config);
-  if (problem) { state.interditadoLoaded = false; setInterditadosStatus('error', problem); return false; }
+  if (problem) { state.interditadoLoaded = false; setInterditadosStatus('error', problem); renderDiaDesmonteStatus('readError', problem); return false; }
   setInterditadosStatus('loading', 'Lendo interditados da planilha…');
+  renderDiaDesmonteStatus('loading');
+  let payload;
+  try { payload = await fetchInterditadosPayload(); }
+  catch (error) {
+    state.interditadoLoaded = false;
+    setInterditadosStatus('error', `Interditados não carregados: ${error.message}`);
+    renderDiaDesmonteStatus('readError', error.message);
+    notify(`Interditados não carregados: ${error.message}`, 'error');
+    return false;
+  }
+  applyDiaDesmontePayload(payload);
   try {
-    const parsed = parseInterditadosPayload(await fetchInterditadosPayload(), { maxLabelLength: state.config.validation.maxLabelLength, maxPoints: config.maxPoints });
+    const parsed = parseInterditadosPayload(payload, { maxLabelLength: state.config.validation.maxLabelLength, maxPoints: config.maxPoints });
     state.interditadoPoints = parsed.points;
     state.interditadoLoaded = true;
     setInterditadosStatus('saved', `${parsed.points.length} interditado(s) lidos da planilha`);
@@ -347,56 +393,93 @@ async function loadInterditadosFromSheet() {
   }
 }
 async function reloadInterditados() {
-  if (state.interditadoSaveRun) { notify('Aguarde a gravação em andamento terminar antes de recarregar.', 'error'); return; }
+  if (state.sheetWriteRun) { notify('Aguarde a gravação em andamento terminar antes de recarregar.', 'error'); return; }
   if (state.placementMode === 'interdicted' || state.placementMode?.kind === 'interdicted') { state.placementMode = null; state.pointPlacementSessionPoints = []; $('reportCanvas').classList.remove('placing-point'); renderPointPlacementControls(); }
   closePointPopover();
   if (await loadInterditadosFromSheet()) notify('Interditados recarregados da planilha.');
 }
-// Pedidos de gravação se juntam: enquanto uma gravação roda, as alterações seguintes entram na próxima rodada com a lista atual.
+// Fila única da planilha: pedidos se juntam e entram na rodada seguinte com os dados atuais. Uma gravação por vez.
+// O Promise.resolve().then evita que a rodada termine antes de a referência ser guardada.
+function enqueueSheetWrite(kind) {
+  state.sheetWriteRequests.add(kind);
+  if (!state.sheetWriteRun) state.sheetWriteRun = Promise.resolve().then(runSheetWrites);
+  return state.sheetWriteRun;
+}
+async function runSheetWrites() {
+  try {
+    while (state.sheetWriteRequests.size) {
+      const [kind] = state.sheetWriteRequests;
+      state.sheetWriteRequests.delete(kind);
+      if (kind === 'interditados') await publishInterditados(); else await publishDiaDesmonte();
+    }
+  } finally { state.sheetWriteRun = null; }
+}
 function saveInterditados() {
   if (!state.interditadoLoaded) { setInterditadosStatus('error', 'Gravação bloqueada: a planilha ainda não foi lida.'); notify('Os interditados ainda não foram lidos da planilha. A gravação foi bloqueada para não sobrescrever os dados.', 'error'); return Promise.resolve(); }
-  state.interditadoSaveRequested = true;
-  if (!state.interditadoSaveRun) state.interditadoSaveRun = runInterditadosSaves();
-  return state.interditadoSaveRun;
+  return enqueueSheetWrite('interditados');
 }
-async function runInterditadosSaves() {
-  try { while (state.interditadoSaveRequested) { state.interditadoSaveRequested = false; await publishInterditados(); } }
-  finally { state.interditadoSaveRun = null; }
-}
-// Confirma a gravação quando a planilha devolve o mesmo saveId enviado (o formulário POST não devolve a resposta à página).
-async function publishInterditados() {
+// Envia uma gravação pelo formulário (iframe oculto) e confirma só quando a planilha devolve o saveId enviado.
+async function submitSheetPayload(body) {
   const config = interditadosConfig();
+  const problem = interditadosSetupProblem(config);
+  if (problem) throw new Error(problem);
+  const saveId = newSaveId();
+  const iframe = document.createElement('iframe'); iframe.name = `sheetSave_${saveId}`; iframe.hidden = true;
+  const form = document.createElement('form'); form.method = 'POST'; form.action = config.endpoint; form.target = iframe.name; form.hidden = true;
+  const field = document.createElement('input'); field.name = 'payload'; field.value = JSON.stringify({ ...body, token: config.writeToken, saveId }); form.append(field);
+  document.body.append(iframe, form);
   try {
-    const problem = interditadosSetupProblem(config);
-    if (problem) throw new Error(problem);
-    const points = serializeInterditadosPoints(state.interditadoPoints, { maxLabelLength: state.config.validation.maxLabelLength, maxPoints: config.maxPoints });
-    const saveId = newInterditadoId();
+    form.submit();
+    const deadline = Date.now() + config.timeoutMs * 3;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
+      try {
+        const latest = await fetchInterditadosPayload();
+        if (latest?.ok && latest.lastSaveId === saveId) return;
+        lastError = new Error(latest?.error || 'a planilha ainda não confirmou a gravação');
+      } catch (error) { lastError = error; }
+    }
+    throw new Error(lastError?.message || 'a planilha não confirmou a gravação');
+  } finally { iframe.remove(); form.remove(); }
+}
+async function publishInterditados() {
+  try {
+    const points = serializeInterditadosPoints(state.interditadoPoints, { maxLabelLength: state.config.validation.maxLabelLength, maxPoints: interditadosConfig().maxPoints });
     setInterditadosStatus('saving', 'Salvando na planilha…');
-    const iframe = document.createElement('iframe'); iframe.name = `interditadosSave_${saveId}`; iframe.hidden = true;
-    const form = document.createElement('form'); form.method = 'POST'; form.action = config.endpoint; form.target = iframe.name; form.hidden = true;
-    const field = document.createElement('input'); field.name = 'payload'; field.value = JSON.stringify({ action: 'saveInterditados', token: config.writeToken, saveId, points }); form.append(field);
-    document.body.append(iframe, form);
-    try {
-      form.submit();
-      const deadline = Date.now() + config.timeoutMs * 3;
-      let lastError = null;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => window.setTimeout(resolve, 900));
-        try {
-          const latest = await fetchInterditadosPayload();
-          if (latest?.ok && latest.lastSaveId === saveId) {
-            const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-            setInterditadosStatus('saved', `Salvo na planilha às ${time} · ${points.length} interditado(s)`);
-            return;
-          }
-          lastError = new Error(latest?.error || 'a planilha ainda não confirmou a gravação');
-        } catch (error) { lastError = error; }
-      }
-      throw new Error(lastError?.message || 'a planilha não confirmou a gravação');
-    } finally { iframe.remove(); form.remove(); }
+    await submitSheetPayload({ action: 'saveInterditados', points });
+    const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    setInterditadosStatus('saved', `Salvo na planilha às ${time} · ${points.length} interditado(s)`);
   } catch (error) {
     setInterditadosStatus('error', `Não confirmado na planilha: ${error.message}. Use Recarregar da planilha para ver o que está salvo.`);
     notify(`Interditados não gravados: ${error.message}`, 'error');
+  }
+}
+// Agenda a gravação do Nº do dia após o atraso de config (diaDesmonte.debounceMs), para não gravar a cada tecla.
+function scheduleDiaDesmonteSave() {
+  const config = diaDesmonteConfig(); if (!config) return;
+  window.clearTimeout(state.diaDesmonteTimer);
+  state.diaDesmonteTimer = window.setTimeout(() => { state.diaDesmonteTimer = 0; void enqueueSheetWrite('diaDesmonte'); }, config.debounceMs);
+}
+// Campo vazio não grava nada. Campo inválido não grava e aparece na tela. Valor igual ao já gravado não gera gravação.
+async function publishDiaDesmonte() {
+  const config = diaDesmonteConfig();
+  let body;
+  try {
+    const numero = parseDiaDesmonteNumber($('blastNumber').value, config);
+    if (numero === null) return;
+    body = buildDiaDesmonteSaveBody({ numero, data: $('date').value }, config);
+  } catch (error) { renderDiaDesmonteStatus('invalid', error.message); return; }
+  if (isSameDiaDesmonte(body.diaDesmonte, state.diaDesmonteSaved)) { renderDiaDesmonteStatus('saved'); return; }
+  if (!state.diaDesmonteSupported) { renderDiaDesmonteStatus('error', DIA_DESMONTE_REPUBLISH_MESSAGE); notify(`Nº do dia não gravado: ${DIA_DESMONTE_REPUBLISH_MESSAGE}`, 'error'); return; }
+  renderDiaDesmonteStatus('saving');
+  try {
+    await submitSheetPayload(body);
+    state.diaDesmonteSaved = body.diaDesmonte;
+    renderDiaDesmonteStatus('saved');
+  } catch (error) {
+    renderDiaDesmonteStatus('error', error.message);
+    notify(`Nº do dia não gravado: ${error.message}`, 'error');
   }
 }
 function loadImageBlob(blob) { return new Promise((resolve, reject) => { const image = new Image(); image.onload = () => { URL.revokeObjectURL(image.src); resolve(image); }; image.onerror = () => reject(new Error('Não foi possível ler a imagem selecionada.')); image.src = URL.createObjectURL(blob); }); }
@@ -672,7 +755,6 @@ function deletePointFromMap({ kind, point }) {
 // Soltar um arraste segue o fluxo do Mover: revalida a cor do bloqueio e atualiza a lista e o croqui.
 function commitPointMove({ kind, point }) {
   cancelScheduledCanvasRender();
-  if (kind === 'interdicted') void saveInterditados();
   const contrast = kind === 'blocking' ? refreshBlockingColor(point) : null;
   renderPointList(); render();
   if (contrast && !contrast.adequate) notify(LOW_CONTRAST_MESSAGE, 'error'); else notify(`${pointTitle(kind)} reposicionado no croqui.`);
@@ -683,7 +765,7 @@ function cancelPointGesture() {
   state.pointGesture = null; cancelScheduledCanvasRender();
   const canvas = $('reportCanvas'); canvas.classList.remove('dragging-point');
   try { canvas.releasePointerCapture?.(gesture.pointerId); } catch { }
-  if (gesture.moved) { gesture.point.x = gesture.origin.x; gesture.point.y = gesture.origin.y; render(); }
+  if (gesture.moved && gesture.draggable) { gesture.point.x = gesture.origin.x; gesture.point.y = gesture.origin.y; render(); }
 }
 const LOW_CONTRAST_MESSAGE = 'Nenhuma cor da paleta se destaca do fundo neste ponto; usei a de maior contraste. Mova o ponto para outra área.';
 function blockingBackground() { ensureContours(); annotateStructurePolygons(); return drawBlockingBackground(model(), state.config); }
@@ -784,7 +866,8 @@ function handleCanvasPointerDown(event) {
   const hit = nearestOperationalPoint(event); if (!hit) return;
   event.preventDefault();
   closePointPopover();
-  state.pointGesture = { kind: hit.kind, point: hit.point, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { x: hit.point.x, y: hit.point.y }, moved: false };
+  // Interditado não arrasta: o gesto só seleciona (clique abre o popover com Mover). O movimento vem apenas do Mover.
+  state.pointGesture = { kind: hit.kind, point: hit.point, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { x: hit.point.x, y: hit.point.y }, moved: false, draggable: pointKindAllowsDrag(hit.kind) };
   $('reportCanvas').setPointerCapture?.(event.pointerId);
 }
 function handleCanvasPointerMove(event) {
@@ -793,8 +876,10 @@ function handleCanvasPointerMove(event) {
     if (!gesture.moved) {
       if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < pointDragThreshold()) return;
       gesture.moved = true;
+      if (!gesture.draggable) return;
       $('reportCanvas').classList.add('dragging-point');
     }
+    if (!gesture.draggable) return;
     const point = canvasToGeo(event); if (!point) return;
     gesture.point.x = point.x; gesture.point.y = point.y;
     scheduleCanvasRender();
@@ -809,7 +894,8 @@ function handleCanvasPointerUp(event) {
   state.pointGesture = null;
   const canvas = $('reportCanvas'); canvas.classList.remove('dragging-point');
   try { canvas.releasePointerCapture?.(gesture.pointerId); } catch { }
-  if (gesture.moved) commitPointMove(gesture); else openPointPopover(gesture.kind, gesture.point);
+  if (!gesture.moved) openPointPopover(gesture.kind, gesture.point);
+  else if (gesture.draggable) commitPointMove(gesture);
 }
 function handleCanvasPointerCancel(event) {
   const gesture = state.pointGesture;
@@ -873,7 +959,12 @@ function wire() {
   $('reportCanvas').addEventListener('pointercancel', handleCanvasPointerCancel);
   $('reportCanvas').addEventListener('click', handleCanvasClick);
   $('reportCanvas').addEventListener('dblclick', handleCanvasDoubleClick);
-  ['company', 'blastNumber', 'date', 'time', 'location', 'observation', 'peopleRadius', 'machineRadius', 'firingPointSize', 'blockingPointSize', 'cardPointSize', 'areaNumberSize'].forEach((id) => $(id).addEventListener('input', () => { if (id.includes('Radius')) state.contourKey = ''; render(); }));
+  ['company', 'date', 'time', 'location', 'observation', 'peopleRadius', 'machineRadius', 'firingPointSize', 'blockingPointSize', 'cardPointSize', 'areaNumberSize'].forEach((id) => $(id).addEventListener('input', () => { if (id.includes('Radius')) state.contourKey = ''; render(); }));
+  // Nº do dia: só a digitação do usuário agenda a gravação. Preenchimento ao abrir e Limpar não gravam.
+  const dayConfig = diaDesmonteConfig(); if (dayConfig) { $('blastNumber').min = String(dayConfig.min); $('blastNumber').max = String(dayConfig.max); }
+  // O agendamento vem depois do render: o croqui é pesado, e um temporizador iniciado antes poderia expirar durante a
+  // redesenho e gravar um valor intermediário da digitação rápida.
+  $('blastNumber').addEventListener('input', () => { render(); scheduleDiaDesmonteSave(); });
   $('autoExtent').addEventListener('change', () => { state.boundsMode = $('autoExtent').checked ? 'auto' : 'manual'; $('manualBounds').hidden = $('autoExtent').checked; if (!$('autoExtent').checked) { ensureContours(); const bounds = mergeBounds([boundsOf(stringEntities()), ...state.areas.map((area) => boundsOf(area.entities || [])), boundsOfContours(state.radiusContours), ...(state.baseImages || []).map((image) => image?.bounds), state.baseImage?.bounds]); if (bounds) Object.entries(bounds).forEach(([key, value]) => { $(key).value = value; }); } render(); });
   ['minX', 'minY', 'maxX', 'maxY'].forEach((id) => $(id).addEventListener('input', () => { try { state.manualBounds = parseManualBounds(); render(); } catch { } }));
   $('referenceButton').addEventListener('click', async () => { try { await loadReference(); } catch (error) { notify(error.message, 'error'); } });
@@ -883,8 +974,9 @@ function wire() {
   $('noticeImageButton').addEventListener('click', downloadNoticeImage);
   $('exportReportPngButton').addEventListener('click', downloadReportPng);
   $('exportPackageButton').addEventListener('click', downloadExportPackage);
-  $('importProjectFile').addEventListener('change', async (event) => { await importProjectFile(event.target.files[0]); event.target.value = ''; });
+  // Importação feita pelo usuário também grava o Nº do dia que o arquivo trouxe (o projeto padrão, no início, não grava).
+  $('importProjectFile').addEventListener('change', async (event) => { await importProjectFile(event.target.files[0]); scheduleDiaDesmonteSave(); event.target.value = ''; });
 }
 
-async function start() { try { setLoadingProgress(8, 'Carregando a configuração do projeto…'); const response = await fetch('./config.json', { cache: 'no-store' }); if (!response.ok) throw new Error('Não foi possível carregar a configuração do projeto.'); state.config = await response.json(); if (!(Number.isInteger(state.config.orthomosaicDecode?.maxSidePx) && state.config.orthomosaicDecode.maxSidePx > 0)) throw new Error('config.json precisa de orthomosaicDecode.maxSidePx como inteiro positivo.'); validateBlockingPointConfig(state.config.report); validateHoleStringConfig(state.config.holeStrings); validateSpecificRadiusConfig(state.config.report.specificRadiusColors, { people: state.config.report.colors.cyan, machine: state.config.report.colors.greenLight }); validateExportPackageConfig(state.config.exportPackage);setLoadingProgress(18, 'Carregando recursos visuais…'); try { state.logoImage = await loadImageBlob(await fetch('assets/mvv-logo.png').then((asset) => asset.blob())); } catch { state.logoImage = null; } try { state.enaexLogo = await loadImageBlob(await fetch('assets/enaex-logo-white.png').then((asset) => asset.blob())); } catch { state.enaexLogo = null; } try { state.firingIcon = await loadTransparentIcon(await fetch('assets/ponto-disparo.png').then((asset) => asset.blob())); } catch { state.firingIcon = null; } try { state.cardIcon = await loadImageBlob(await fetch('assets/cartao-bloqueio.png').then((asset) => asset.blob())); } catch { state.cardIcon = null; } try { validateInterditadosConfig(state.config.interditados); const halo = state.config.report.interditadoIcon; if (!halo || !/^#[0-9a-f]{6}$/i.test(halo.haloColor) || !(halo.haloRatio >= 0 && halo.haloRatio < 0.5)) throw new Error('report.interditadoIcon precisa de haloColor #rrggbb e haloRatio entre 0 e 0,5.'); const icon = await loadImageBlob(await fetch(state.config.interditados.icon).then((asset) => { if (!asset.ok) throw new Error('arquivo não encontrado'); return asset.blob(); })); state.interditadoIcon = withIconHalo(icon, halo); } catch (error) { state.interditadoIcon = null; notify(`Ícone do interditado não carregado: ${error.message}`, 'error'); } try { const cfg = state.config.rompad; if (!cfg?.structureId || !cfg.icons?.liberado || !cfg.icons?.bloqueado || !(cfg.maxBoxFraction > 0 && cfg.maxBoxFraction <= 1) || !(cfg.gapPx >= 0) || !(cfg.minSizePx > 0)) throw new Error('config.json precisa de rompad.structureId, rompad.icons (liberado e bloqueado), maxBoxFraction (entre 0 e 1), gapPx e minSizePx.'); for (const [status, path] of Object.entries(cfg.icons)) state.rompadIcons[status] = await loadImageBlob(await fetch(path).then((asset) => { if (!asset.ok) throw new Error(`arquivo ${path} não encontrado`); return asset.blob(); })); } catch (error) { state.rompadIcons = {}; notify(`ROMPAD: ${error.message}`, 'error'); } try { state.savedOverrideIds = new Set((await listOrthoOverrides()).map((item) => item.id)); } catch { state.savedOverrideIds = new Set(); } $('appName').textContent = state.config.app.name; $('appVersion').textContent = `v${state.config.app.version}`; updateReportPngButton(); updateExportPackageButton(); populateOrthoCatalog(); wire(); renderStringList(); renderAreaList(); renderPointList(); render(); await applyDefaultPreset(); setLoadingProgress(92, 'Aplicando o projeto padrão e os raios de segurança…'); await applyDefaultProjectFile(); setLoadingProgress(96, 'Consultando os pontos interditados…'); await loadInterditadosFromSheet(); setAdminSession(sessionStorage.getItem('aviso-desmonte-admin') === '1'); finishLoading(); } catch (error) { $('statusText').textContent = 'Erro de configuração'; showLoadingError(error); } }
+async function start() { try { setLoadingProgress(8, 'Carregando a configuração do projeto…'); const response = await fetch('./config.json', { cache: 'no-store' }); if (!response.ok) throw new Error('Não foi possível carregar a configuração do projeto.'); state.config = await response.json(); if (!(Number.isInteger(state.config.orthomosaicDecode?.maxSidePx) && state.config.orthomosaicDecode.maxSidePx > 0)) throw new Error('config.json precisa de orthomosaicDecode.maxSidePx como inteiro positivo.'); validateBlockingPointConfig(state.config.report); validateHoleStringConfig(state.config.holeStrings); validateSpecificRadiusConfig(state.config.report.specificRadiusColors, { people: state.config.report.colors.cyan, machine: state.config.report.colors.greenLight }); validateExportPackageConfig(state.config.exportPackage);validateDiaDesmonteConfig(state.config.interditados?.diaDesmonte);setLoadingProgress(18, 'Carregando recursos visuais…'); try { state.logoImage = await loadImageBlob(await fetch('assets/mvv-logo.png').then((asset) => asset.blob())); } catch { state.logoImage = null; } try { state.enaexLogo = await loadImageBlob(await fetch('assets/enaex-logo-white.png').then((asset) => asset.blob())); } catch { state.enaexLogo = null; } try { state.firingIcon = await loadTransparentIcon(await fetch('assets/ponto-disparo.png').then((asset) => asset.blob())); } catch { state.firingIcon = null; } try { state.cardIcon = await loadImageBlob(await fetch('assets/cartao-bloqueio.png').then((asset) => asset.blob())); } catch { state.cardIcon = null; } try { validateInterditadosConfig(state.config.interditados); const halo = state.config.report.interditadoIcon; if (!halo || !/^#[0-9a-f]{6}$/i.test(halo.haloColor) || !(halo.haloRatio >= 0 && halo.haloRatio < 0.5)) throw new Error('report.interditadoIcon precisa de haloColor #rrggbb e haloRatio entre 0 e 0,5.'); const icon = await loadImageBlob(await fetch(state.config.interditados.icon).then((asset) => { if (!asset.ok) throw new Error('arquivo não encontrado'); return asset.blob(); })); state.interditadoIcon = withIconHalo(icon, halo); } catch (error) { state.interditadoIcon = null; notify(`Ícone do interditado não carregado: ${error.message}`, 'error'); } try { const cfg = state.config.rompad; if (!cfg?.structureId || !cfg.icons?.liberado || !cfg.icons?.bloqueado || !(cfg.maxBoxFraction > 0 && cfg.maxBoxFraction <= 1) || !(cfg.gapPx >= 0) || !(cfg.minSizePx > 0)) throw new Error('config.json precisa de rompad.structureId, rompad.icons (liberado e bloqueado), maxBoxFraction (entre 0 e 1), gapPx e minSizePx.'); for (const [status, path] of Object.entries(cfg.icons)) state.rompadIcons[status] = await loadImageBlob(await fetch(path).then((asset) => { if (!asset.ok) throw new Error(`arquivo ${path} não encontrado`); return asset.blob(); })); } catch (error) { state.rompadIcons = {}; notify(`ROMPAD: ${error.message}`, 'error'); } try { state.savedOverrideIds = new Set((await listOrthoOverrides()).map((item) => item.id)); } catch { state.savedOverrideIds = new Set(); } $('appName').textContent = state.config.app.name; $('appVersion').textContent = `v${state.config.app.version}`; updateReportPngButton(); updateExportPackageButton(); populateOrthoCatalog(); wire(); renderStringList(); renderAreaList(); renderPointList(); render(); await applyDefaultPreset(); setLoadingProgress(92, 'Aplicando o projeto padrão e os raios de segurança…'); await applyDefaultProjectFile(); setLoadingProgress(96, 'Consultando os pontos interditados…'); await loadInterditadosFromSheet(); setAdminSession(sessionStorage.getItem('aviso-desmonte-admin') === '1'); finishLoading(); } catch (error) { $('statusText').textContent = 'Erro de configuração'; showLoadingError(error); } }
 start();
