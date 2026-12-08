@@ -1,14 +1,14 @@
 import { parseDxf, parseGeoJson } from './src/dxf.js';
 import { boundsOfContours, buildRadiusContours, boundsOf, dedupeEntities, fitBoundsToAspect, flattenStringEntities, mergeBounds, paddedBounds, pointInRing, unionContourPolygons } from './src/geometry.js?v=1.20.55';
-import { decodeGeoTiff } from './src/geotiff.js?v=1.20.59';
-import { loadOrthoSource } from './src/ortho-source.js?v=1.20.59';
+import { decodeGeoTiff } from './src/geotiff.js?v=1.20.60';
+import { loadOrthoSource } from './src/ortho-source.js?v=1.20.60';
 import { PROJECT_CRS } from './src/crs.js';
-import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.56';
+import { drawBlockingBackground, drawNoticeTable, drawReport, geoToCanvasPosition, drawPointIcon, sampleBlockingFootprint, withIconHalo } from './src/render.js?v=1.20.60';
 import { interditadosSetupProblem, newInterditadoId, parseInterditadosPayload, serializeInterditadosPoints, validateInterditadosConfig } from './src/interditados.js?v=1.20.41';
 import { assignSpecificRadiusColors, normalizeStringRadius, parseSpecificRadius, resolveRadiusDisplay, specificRadiusContours, specificRadiusKey, splitStringsByRadius, validateSpecificRadiusConfig } from './src/specific-radius.js?v=1.20.37';
 import { assignFiringPointIdentity, assignMissingBlockingPointColors, rgbToLab, settleBlockingPointColor, validateBlockingPointConfig } from './src/points.js?v=1.20.22';
 import { downloadReportPdf, safeFileName } from './src/pdf.js';
-import { getOrthoOverride, listOrthoOverrides, removeOrthoOverride, saveOrthoOverride } from './src/ortho-store.js?v=1.20.59';
+import { getOrthoOverride, listOrthoOverrides, removeOrthoOverride, saveOrthoOverride } from './src/ortho-store.js?v=1.20.60';
 import { setupPreviewZoom } from './src/preview-zoom.js?v=1.20.29';
 import { createPointPopover } from './src/point-popover.js?v=1.20.29';
 import { stringThumbnailSvg } from './src/string-thumbnail.js?v=1.20.28';

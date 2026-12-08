@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.59"
+    "version": "1.20.60"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -70,7 +70,7 @@
     "pageHeightPt": 1126,
     "map": { "x": 28, "y": 35, "width": 1280, "height": 1422 },
     "panel": { "x": 1330, "y": 35, "width": 240, "height": 1422 },
-    "noticeTable": { "width": 1542, "height": 250, "border": { "color": "#000000", "width": 3 } },
+    "noticeTable": { "width": 1542, "height": 250, "border": { "color": "#000000", "width": 3 }, "warningIcon": { "size": 18, "gap": 8, "lineWidth": 1.6, "fill": "#f2b600", "stroke": "#111111" } },
     "stringFillOpacity": 0.6,
     "radiusStroke": { "width": 4, "haloWidth": 7, "haloColor": "rgba(10,20,25,0.35)", "specificDash": [22, 14] },
     "scaleBar": { "maxWidth": 200, "barHeight": 8, "fontSize": 11 },

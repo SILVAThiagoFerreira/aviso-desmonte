@@ -1,4 +1,4 @@
-import { getCachedSource, saveCachedSource } from './ortho-store.js?v=1.20.59';
+import { getCachedSource, saveCachedSource } from './ortho-store.js?v=1.20.60';
 
 // Identifica a versão do arquivo no servidor. Sem ETag nem data + tamanho, o arquivo não é guardado no cache.
 export function validatorFrom(headers) {

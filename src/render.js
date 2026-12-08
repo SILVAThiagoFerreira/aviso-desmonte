@@ -879,14 +879,26 @@ function drawPanel(ctx, model, panel, colors) {
 
 function noticeYear(meta) { return meta.date ? new Date(`${meta.date}T12:00:00`).getFullYear() : 'ANO'; }
 function noticeRegions(model) { const typeLabel = { production: 'Produção', precut: 'Pré-Corte', regularization: 'Regularização/Bloco' }; return (model.strings || []).map((item) => `${item.label || item.name || 'REGIÃO'} (${typeLabel[item.blastType] || 'Produção'})`).join(' · '); }
-function drawNoticeFooter(ctx, model, footer, colors) {
+function drawWarningIcon(ctx, cx, cy, icon) {
+  const h = icon.size; const halfW = h * 0.55; const halfH = h / 2;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = icon.lineWidth; ctx.strokeStyle = icon.stroke; ctx.fillStyle = icon.fill;
+  ctx.beginPath(); ctx.moveTo(cx, cy - halfH); ctx.lineTo(cx + halfW, cy + halfH); ctx.lineTo(cx - halfW, cy + halfH); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = h * 0.13; ctx.beginPath(); ctx.moveTo(cx, cy - h * 0.2); ctx.lineTo(cx, cy + h * 0.1); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy + h * 0.27, h * 0.085, 0, Math.PI * 2); ctx.fillStyle = icon.stroke; ctx.fill();
+  ctx.restore();
+}
+function drawWarningHeader(ctx, text, cx, baselineY, icon) {
+  const iconW = icon.size * 1.1; const total = iconW * 2 + icon.gap * 2 + ctx.measureText(text).width; const left = cx - total / 2; const iconY = baselineY - 6;
+  ctx.textAlign = 'left'; drawWarningIcon(ctx, left + iconW / 2, iconY, icon); ctx.fillText(text, left + iconW + icon.gap, baselineY); drawWarningIcon(ctx, left + total - iconW / 2, iconY, icon); ctx.textAlign = 'center';
+}
+function drawNoticeFooter(ctx, model, footer, colors, warningIcon) {
   const x = footer.x; const y = footer.y; const w = footer.width; const green = '#477a5e'; const orange = '#f15b2a'; const border = '#111111';
   ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, footer.height); ctx.strokeStyle = border; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, footer.height);
   const titleH = 30; ctx.fillStyle = green; ctx.fillRect(x, y, w, titleH); ctx.fillStyle = '#fff'; ctx.font = '700 17px Arial'; ctx.textAlign = 'center'; ctx.fillText(`AVISO DE DESMONTE - Nº ${model.meta.blastNumber || '____'}/${noticeYear(model.meta)}`, x + w / 2, y + 21);
   const logoW = NOTICE_LOGO_WIDTH; const infoX = x + logoW; const infoH = 96; ctx.strokeStyle = border; ctx.strokeRect(x, y + titleH, logoW, infoH); ctx.strokeRect(infoX, y + titleH, w - logoW, infoH);
   if (model.logoImage) { const ratio = Math.min((logoW - 52) / model.logoImage.width, (infoH - 18) / model.logoImage.height); const lw = model.logoImage.width * ratio; const lh = model.logoImage.height * ratio; ctx.drawImage(model.logoImage, x + (logoW - lw) / 2, y + titleH + (infoH - lh) / 2, lw, lh); }
   const dateText = model.meta.date ? model.meta.dateLabel : 'Não informada'; const timeText = model.meta.time || 'Não informado'; const rowH = 32; ctx.strokeStyle = border; ctx.beginPath(); [1, 2].forEach((index) => { const rowY = y + titleH + rowH * index; ctx.moveTo(infoX, rowY); ctx.lineTo(x + w, rowY); }); ctx.stroke(); ctx.textAlign = 'left'; ctx.fillStyle = '#000'; ctx.font = '700 17px Arial'; ctx.fillText('DATA:', infoX + 8, y + titleH + 22); ctx.font = '17px Arial'; ctx.fillText(dateText, infoX + 78, y + titleH + 22); ctx.font = '700 17px Arial'; ctx.fillText('HORÁRIO:', infoX + 8, y + titleH + 54); ctx.font = '17px Arial'; ctx.fillText(timeText, infoX + 112, y + titleH + 54); ctx.font = '700 17px Arial'; ctx.fillText('REGIÕES DE DESMONTE DE ROCHA:', infoX + 8, y + titleH + 86); const regionsText = noticeRegions(model) || 'NÃO INFORMADAS'; const regionsWidth = w - logoW - NOTICE_REGION_LABEL_WIDTH - NOTICE_REGION_RIGHT_PADDING; const regionsFontSize = fitCanvasFontSize(ctx, regionsText, regionsWidth); ctx.font = `${regionsFontSize}px Arial`; ctx.fillText(regionsText, infoX + NOTICE_REGION_LABEL_WIDTH, y + titleH + 86);
-  const obsY = y + titleH + infoH; const obsHeaderH = 30; ctx.fillStyle = green; ctx.fillRect(x, obsY, w, obsHeaderH); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '700 17px Arial'; ctx.fillText('⚠ OBSERVAÇÕES ⚠', x + w / 2, obsY + 21); const lines = ['O Desmonte será realizado e monitorado na faixa 09 de rádio.', 'Todos devem permanecer na área coberta (telhado) até que a mina seja liberada pela equipe de desmonte.', 'Qualquer anomalia observada durante o desmonte, deverá ser comunicada imediatamente ao responsável do desmonte.']; ctx.fillStyle = orange; ctx.font = '16px Arial'; lines.forEach((line, index) => { const ly = obsY + obsHeaderH + index * 31; ctx.strokeStyle = border; ctx.strokeRect(x, ly, w, 31); ctx.fillText(fitCanvasText(ctx, line, w - 28), x + w / 2, ly + 22); }); ctx.restore();
+  const obsY = y + titleH + infoH; const obsHeaderH = 30; ctx.fillStyle = green; ctx.fillRect(x, obsY, w, obsHeaderH); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '700 17px Arial'; drawWarningHeader(ctx, 'OBSERVAÇÕES', x + w / 2, obsY + 21, warningIcon); const lines = ['O Desmonte será realizado e monitorado na faixa 09 de rádio.', 'Todos devem permanecer abrigados abaixo de área coberta (telhado sobreposto) até que a mina seja liberada pela equipe de desmonte.', 'Qualquer anomalia observada durante o desmonte, deverá ser comunicada imediatamente ao responsável do desmonte.']; ctx.fillStyle = orange; ctx.font = '16px Arial'; lines.forEach((line, index) => { const ly = obsY + obsHeaderH + index * 31; ctx.strokeStyle = border; ctx.strokeRect(x, ly, w, 31); ctx.fillText(fitCanvasText(ctx, line, w - 28), x + w / 2, ly + 22); }); ctx.restore();
 }
 
 export function drawNoticeTable(canvas, model, config) {
@@ -902,7 +914,7 @@ export function drawNoticeTable(canvas, model, config) {
   canvas.width = Math.round(logicalWidth * outputScale); canvas.height = Math.round(table.height * outputScale);
   canvas.style.width = logicalWidth > table.width ? `${logicalWidth}px` : '';
   ctx.setTransform(outputScale, 0, 0, outputScale, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  drawNoticeFooter(ctx, normalizedModel, { x: 0, y: 0, width: logicalWidth, height: table.height }, config.report.colors);
+  drawNoticeFooter(ctx, normalizedModel, { x: 0, y: 0, width: logicalWidth, height: table.height }, config.report.colors, table.warningIcon);
   // Borda preta só no contorno externo da tabela: metade da espessura fica dentro do quadro.
   const border = table.border; ctx.save(); ctx.strokeStyle = border.color; ctx.lineWidth = border.width; ctx.strokeRect(border.width / 2, border.width / 2, logicalWidth - border.width, table.height - border.width); ctx.restore();
 }
