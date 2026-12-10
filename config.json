@@ -2,7 +2,7 @@
   "app": {
     "name": "Aviso de Desmonte",
     "eyebrow": "AVISO DE DESMONTE",
-    "version": "1.20.63"
+    "version": "1.20.64"
   },
   "defaultPreset": {
     "loadAllOrthomosaics": true,
@@ -12,6 +12,7 @@
     "peopleRadius": 500,
     "machineRadius": 300,
     "observation": "Setor Técnico de Operações - Enaex Brasil.",
+    "time": "12:00",
     "pointIconSizes": { "firing": 48, "blocking": 25, "card": 30 },
     "areaNumberSize": 10,
     "structureCatalog": "data/structures.json",

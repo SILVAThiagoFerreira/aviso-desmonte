@@ -354,7 +354,7 @@ function applyDiaDesmontePayload(payload) {
     const saved = parseDiaDesmontePayload(payload?.diaDesmonte, config);
     state.diaDesmonteSaved = saved;
     const fill = resolveDiaDesmonteFill($('blastNumber').value, saved);
-    if (fill !== null) { $('blastNumber').value = fill; render(); }
+    if (fill !== null) { $('blastNumber').value = fill; if (saved.data) $('date').value = saved.data; render(); }
     renderDiaDesmonteStatus('saved');
     return true;
   } catch (error) {
@@ -505,6 +505,7 @@ async function applyDefaultPreset() {
   if (preset.peopleRadius != null) $('peopleRadius').value = preset.peopleRadius;
   if (preset.machineRadius != null) $('machineRadius').value = preset.machineRadius;
   $('observation').value = preset.observation || DEFAULT_OBSERVATION;
+  $('time').value = preset.time ?? '';
   $('firingPointSize').value = preset.pointIconSizes?.firing || 48;
   $('blockingPointSize').value = preset.pointIconSizes?.blocking || 25;
   $('cardPointSize').value = preset.pointIconSizes?.card || 30;
@@ -908,7 +909,7 @@ function restorePublishedStructures() { if (!isAdmin() || !window.confirm('Resta
 function parseManualBounds() { const values = ['minX', 'minY', 'maxX', 'maxY'].map((id) => Number($(id).value)); if (values.some((value) => !Number.isFinite(value))) return null; const [minX, minY, maxX, maxY] = values; if (maxX <= minX || maxY <= minY) throw new Error('Os limites do mapa precisam formar uma extensão válida.'); return { minX, minY, maxX, maxY }; }
 async function loadReference() { const image = await loadImageBlob(await fetch('assets/referencia-base.jpg').then((response) => { if (!response.ok) throw new Error('A imagem de referência não está disponível.'); return response.blob(); })); state.baseImage = { image, bounds: null, name: 'referencia-base.jpg' }; state.orthoLayers = []; state.baseImages = [state.baseImage]; $('backgroundState').textContent = 'Mapa de referência carregado, sem georreferenciamento.'; render(); notify('Mapa de referência carregado.'); }
 function clearAll() { state.baseImage = null; state.baseImages = []; state.orthoLayers = []; state.strings = []; state.areas = []; state.structures = state.publishedStructures.length ? state.publishedStructures.map(runtimeStructure) : []; state.structuresDirty = false; state.structureCatalog = null; state.firingPoints = []; state.blockingPoints = []; state.cardPoints = []; state.placementMode = null; state.pointPlacementSessionPoints = []; state.pointGesture = null; resetStringDrawingUi(); state.radiusContours = []; state.importedRadiusContours = { people: null, machine: null }; state.contourKey = ''; state.boundsMode = 'auto'; state.manualBounds = null; $('reportForm').reset(); setReducedRadii(); $('company').value = DEFAULT_COMPANY; $('date').value = DEFAULT_DATE; $('blastNumber').value = ''; populateOrthoCatalog(); $('autoExtent').checked = true; $('manualBounds').hidden = true; $('basemapState').textContent = 'Pronto · sem chave'; $('basemapState').className = 'status-pill muted'; $('backgroundState').textContent = 'Sem imagem de fundo. A prancha usará o fundo técnico.'; $('peopleRadiusFileState').textContent = 'Usando o raio calculado a partir das strings.'; $('machineRadiusFileState').textContent = 'Usando o raio calculado a partir das strings.'; $('reportCanvas').classList.remove('placing-point', 'dragging-point'); renderStringList(); renderAreaList(); renderPointList(); updateStructureSaveState(); render(); notify('Formulário limpo.'); }
-function resetPresetFields() { const preset = state.config?.defaultPreset || {}; $('peopleRadius').value = preset.peopleRadius ?? ''; $('machineRadius').value = preset.machineRadius ?? ''; $('observation').value = preset.observation || DEFAULT_OBSERVATION; $('firingPointSize').value = preset.pointIconSizes?.firing || 48; $('blockingPointSize').value = preset.pointIconSizes?.blocking || 25; $('cardPointSize').value = preset.pointIconSizes?.card || 30; $('areaNumberSize').value = preset.areaNumberSize || 10; }
+function resetPresetFields() { const preset = state.config?.defaultPreset || {}; $('peopleRadius').value = preset.peopleRadius ?? ''; $('machineRadius').value = preset.machineRadius ?? ''; $('observation').value = preset.observation || DEFAULT_OBSERVATION; $('firingPointSize').value = preset.pointIconSizes?.firing || 48; $('blockingPointSize').value = preset.pointIconSizes?.blocking || 25; $('cardPointSize').value = preset.pointIconSizes?.card || 30; $('areaNumberSize').value = preset.areaNumberSize || 10; $('time').value = preset.time ?? ''; }
 function wire() {
   ensureRadiusControls();
   createOperationalPointPopover();
@@ -960,12 +961,14 @@ function wire() {
   $('reportCanvas').addEventListener('pointercancel', handleCanvasPointerCancel);
   $('reportCanvas').addEventListener('click', handleCanvasClick);
   $('reportCanvas').addEventListener('dblclick', handleCanvasDoubleClick);
-  ['company', 'date', 'time', 'location', 'observation', 'peopleRadius', 'machineRadius', 'firingPointSize', 'blockingPointSize', 'cardPointSize', 'areaNumberSize'].forEach((id) => $(id).addEventListener('input', () => { if (id.includes('Radius')) state.contourKey = ''; render(); }));
+  ['company', 'time', 'location', 'observation', 'peopleRadius', 'machineRadius', 'firingPointSize', 'blockingPointSize', 'cardPointSize', 'areaNumberSize'].forEach((id) => $(id).addEventListener('input', () => { if (id.includes('Radius')) state.contourKey = ''; render(); }));
   // Nº do dia: só a digitação do usuário agenda a gravação. Preenchimento ao abrir e Limpar não gravam.
   const dayConfig = diaDesmonteConfig(); if (dayConfig) { $('blastNumber').min = String(dayConfig.min); $('blastNumber').max = String(dayConfig.max); }
   // O agendamento vem depois do render: o croqui é pesado, e um temporizador iniciado antes poderia expirar durante a
   // redesenho e gravar um valor intermediário da digitação rápida.
   $('blastNumber').addEventListener('input', () => { render(); scheduleDiaDesmonteSave(); });
+  // Data do aviso: grava junto com o Nº (mesma regra), para a planilha guardar o par Nº + data.
+  $('date').addEventListener('input', () => { render(); scheduleDiaDesmonteSave(); });
   $('autoExtent').addEventListener('change', () => { state.boundsMode = $('autoExtent').checked ? 'auto' : 'manual'; $('manualBounds').hidden = $('autoExtent').checked; if (!$('autoExtent').checked) { ensureContours(); const bounds = mergeBounds([boundsOf(stringEntities()), ...state.areas.map((area) => boundsOf(area.entities || [])), boundsOfContours(state.radiusContours), ...(state.baseImages || []).map((image) => image?.bounds), state.baseImage?.bounds]); if (bounds) Object.entries(bounds).forEach(([key, value]) => { $(key).value = value; }); } render(); });
   ['minX', 'minY', 'maxX', 'maxY'].forEach((id) => $(id).addEventListener('input', () => { try { state.manualBounds = parseManualBounds(); render(); } catch { } }));
   $('referenceButton').addEventListener('click', async () => { try { await loadReference(); } catch (error) { notify(error.message, 'error'); } });
