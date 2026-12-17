@@ -18,7 +18,7 @@ from rasterio.shutil import copy as rcopy
 HEAVY_DEFAULT = [
     "ORTOMOSAICO/20261201_Estoque_Reduzido.tif",
     "ORTOMOSAICO/20261201_PDE NORTE_REDUZIDA.tif",
-    "ORTOMOSAICO/20261202_Mina_Reduzida.tif",
+    "ORTOMOSAICO/20261214_Mina_Reduzida.tif",
 ]
 
 
